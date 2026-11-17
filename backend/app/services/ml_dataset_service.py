@@ -1,0 +1,145 @@
+import csv
+import io
+from datetime import datetime, timedelta
+from typing import List, Dict, Any
+from sqlalchemy.orm import Session
+from app.models.models import Field, SensorReading, WeatherRecord, Sensor
+
+
+class MLDatasetService:
+    """
+    Service to prepare, structure, normalize, and export training datasets
+    for Machine Learning predictive irrigation and crop water optimization models.
+    """
+
+    FEATURE_COLUMNS = [
+        "timestamp",
+        "field_id",
+        "crop_type",
+        "growth_stage",
+        "soil_type",
+        "soil_moisture",
+        "soil_temperature",
+        "soil_humidity",
+        "air_temperature",
+        "air_humidity",
+        "wind_speed",
+        "rain_probability",
+        "expected_rainfall",
+        "hour_of_day",
+        "month",
+        "moisture_deficit",
+        "irrigation_required",        # Target 1 (Classification: 0 or 1)
+        "urgency_level",              # Target 2 (Multiclass: 0=None, 1=Standby, 2=Advisable, 3=Critical)
+        "recommended_water_liters",   # Target 3 (Regression: Liters needed)
+    ]
+
+    @staticmethod
+    def get_dataset(db: Session, limit: int = 500) -> Dict[str, Any]:
+        """
+        Builds a structured ML training dataset by joining Field metadata,
+        Sensor telemetry, and localized Weather records with calculated ground truth.
+        """
+        fields = {f.id: f for f in db.query(Field).all()}
+        readings = (
+            db.query(SensorReading)
+            .order_by(SensorReading.timestamp.desc())
+            .limit(limit)
+            .all()
+        )
+
+        # Get latest weather for Dharwad or fallback
+        latest_weather = db.query(WeatherRecord).order_by(WeatherRecord.recorded_at.desc()).first()
+        air_temp = latest_weather.temperature if latest_weather else 27.5
+        air_hum = latest_weather.air_humidity if latest_weather else 55.0
+        wind = latest_weather.wind_speed if latest_weather else 2.5
+        rain_prob = latest_weather.rain_probability if latest_weather else 20.0
+        rain_mm = latest_weather.expected_rainfall if latest_weather else 0.0
+
+        records: List[Dict[str, Any]] = []
+
+        for r in readings:
+            f = fields.get(r.field_id)
+            if not f:
+                continue
+
+            crop = f.crop_type or "Cotton"
+            stage = f.growth_stage or "Vegetative Stage"
+            soil = f.soil_type or "Black Cotton Soil"
+            area = f.area or 2.5
+
+            moisture = r.soil_moisture
+            optimal_target = 40.0
+            deficit = max(0.0, round(optimal_target - moisture, 2))
+
+            # Ground truth labeling rules for ML models
+            if moisture < 22.0:
+                irrigation_required = 1
+                urgency = 3  # Critical
+                water_liters = round(area * 4000 * (deficit / 20.0), 1)
+            elif moisture < 30.0 and rain_prob < 50.0:
+                irrigation_required = 1
+                urgency = 2  # Advisable
+                water_liters = round(area * 2500 * (deficit / 15.0), 1)
+            elif rain_prob >= 60.0 or rain_mm > 5.0:
+                irrigation_required = 0
+                urgency = 1  # Standby (Rain coming)
+                water_liters = 0.0
+            else:
+                irrigation_required = 0
+                urgency = 0  # Optimal / None
+                water_liters = 0.0
+
+            ts = r.timestamp or datetime.utcnow()
+
+            record = {
+                "timestamp": ts.isoformat(),
+                "field_id": f.id,
+                "crop_type": crop,
+                "growth_stage": stage,
+                "soil_type": soil,
+                "soil_moisture": moisture,
+                "soil_temperature": r.soil_temperature or 25.0,
+                "soil_humidity": r.soil_humidity or 70.0,
+                "air_temperature": air_temp,
+                "air_humidity": air_hum,
+                "wind_speed": wind,
+                "rain_probability": rain_prob,
+                "expected_rainfall": rain_mm,
+                "hour_of_day": ts.hour,
+                "month": ts.month,
+                "moisture_deficit": deficit,
+                "irrigation_required": irrigation_required,
+                "urgency_level": urgency,
+                "recommended_water_liters": water_liters,
+            }
+            records.append(record)
+
+        return {
+            "dataset_name": "E-Kisaan Smart Irrigation Training Dataset",
+            "version": "1.0",
+            "feature_columns": MLDatasetService.FEATURE_COLUMNS,
+            "target_variables": {
+                "irrigation_required": "Binary (0=No Water, 1=Irrigate)",
+                "urgency_level": "Multiclass (0=Optimal, 1=Standby/Rain, 2=Advisable, 3=Critical)",
+                "recommended_water_liters": "Continuous Float (Target volume in Liters)",
+            },
+            "total_records": len(records),
+            "records": records,
+        }
+
+    @staticmethod
+    def export_csv(db: Session, limit: int = 1000) -> str:
+        """
+        Exports the dataset directly as a clean CSV string for pandas / scikit-learn training.
+        """
+        dataset = MLDatasetService.get_dataset(db, limit=limit)
+        records = dataset["records"]
+
+        output = io.StringIO()
+        writer = csv.DictWriter(output, fieldnames=MLDatasetService.FEATURE_COLUMNS)
+        writer.writeheader()
+        for row in records:
+            writer.writerow(row)
+
+        return output.getvalue()

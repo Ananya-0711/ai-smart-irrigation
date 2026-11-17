@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f4f7f2;
+  --foreground: #0f1f17;
+  --surface: #ffffff;
+  --forest-950: #0b1d15;
+  --forest-900: #102a1f;
+  --forest-800: #16402e;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle botanical ambient backdrop for main workspace */
+.ek-canvas {
+  background-color: #f4f7f2;
+  background-image:
+    radial-gradient(at 15% 0%, rgba(16, 185, 129, 0.08) 0px, transparent 48%),
+    radial-gradient(at 88% 8%, rgba(245, 158, 11, 0.06) 0px, transparent 42%);
+}
+
+/* Subtle dot grid for hero banners */
+.ek-hero-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Touch targets and mobile optimization */
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Custom scrollbars for clean desktop appearance */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #edf2eb;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #bdd0c3;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8aa895;
+}

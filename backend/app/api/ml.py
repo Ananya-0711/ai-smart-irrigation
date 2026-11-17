@@ -1,0 +1,82 @@
+from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy.orm import Session
+from app.database import get_db
+from app.services.ml_dataset_service import MLDatasetService
+
+router = APIRouter(prefix="/ml", tags=["Machine Learning Dataset & Prediction"])
+
+
+@router.get("/dataset")
+def get_ml_dataset(
+    limit: int = Query(200, ge=1, le=2000, description="Max training samples to return"),
+    db: Session = Depends(get_db),
+):
+    """
+    Returns structured agricultural training dataset joining sensor telemetry,
+    crop stages, soil types, and weather forecasts with calculated ground truth targets.
+    """
+    return MLDatasetService.get_dataset(db=db, limit=limit)
+
+
+@router.get("/dataset/export")
+def export_ml_dataset_csv(
+    limit: int = Query(1000, ge=1, le=5000, description="Max samples to export in CSV"),
+    db: Session = Depends(get_db),
+):
+    """
+    Directly download training dataset as CSV for pandas / Scikit-learn / XGBoost training.
+    """
+    csv_content = MLDatasetService.export_csv(db=db, limit=limit)
+    return Response(
+        content=csv_content,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": "attachment; filename=ekisaan_irrigation_dataset.csv"
+        },
+    )
+
+
+@router.get("/schema")
+def get_ml_feature_schema():
+    """
+    Returns feature definitions, normalization bounds, and target specs for ML model training.
+    """
+    return {
+        "features": {
+            "soil_moisture": {"type": "float", "range": [0.0, 100.0], "unit": "%"},
+            "soil_temperature": {"type": "float", "range": [-5.0, 50.0], "unit": "°C"},
+            "soil_humidity": {"type": "float", "range": [0.0, 100.0], "unit": "%"},
+            "air_temperature": {"type": "float", "range": [10.0, 48.0], "unit": "°C"},
+            "air_humidity": {"type": "float", "range": [10.0, 100.0], "unit": "%"},
+            "wind_speed": {"type": "float", "range": [0.0, 30.0], "unit": "m/s"},
+            "rain_probability": {"type": "float", "range": [0.0, 100.0], "unit": "%"},
+            "expected_rainfall": {"type": "float", "range": [0.0, 150.0], "unit": "mm"},
+            "crop_type": {"type": "categorical", "values": ["Bt Cotton", "Groundnut", "Sugarcane", "Maize"]},
+            "growth_stage": {"type": "categorical", "values": ["Vegetative Stage", "Flowering & Boll Formation", "Pod Development Stage", "Maturity"]},
+            "soil_type": {"type": "categorical", "values": ["Black Cotton Soil (Deep Clay)", "Red Sandy Loam", "Alluvial Loam"]},
+            "hour_of_day": {"type": "integer", "range": [0, 23]},
+            "month": {"type": "integer", "range": [1, 12]},
+            "moisture_deficit": {"type": "float", "description": "optimal_target_40% - current_moisture"},
+        },
+        "target_variables": {
+            "irrigation_required": {
+                "type": "binary_classification",
+                "values": [0, 1],
+                "description": "0 = Soil has adequate moisture or rain imminent; 1 = Irrigation needed",
+            },
+            "urgency_level": {
+                "type": "multiclass_classification",
+                "classes": {
+                    "0": "Optimal (No action)",
+                    "1": "Standby (Rain expected, wait)",
+                    "2": "Advisable (Routine cycle)",
+                    "3": "Critical (Permanent wilting risk, immediate cycle)",
+                },
+            },
+            "recommended_water_liters": {
+                "type": "regression",
+                "unit": "Liters",
+                "description": "Recommended volume of water to replenish root zone",
+            },
+        },
+    }

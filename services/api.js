@@ -1,0 +1,281 @@
+// services/api.js
+// E-Kisaan Frontend API Client for FastAPI Backend
+// Connects to http://localhost:8000 with graceful offline/fallback resilience.
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+const TIMEOUT_MS = 3500;
+
+async function fetchWithTimeout(url, options = {}) {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+  try {
+    const res = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+      },
+    });
+    clearTimeout(id);
+    return res;
+  } catch (err) {
+    clearTimeout(id);
+    throw err;
+  }
+}
+
+export const ekisaanApi = {
+  // Check backend health
+  async checkHealth() {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/health`);
+      return res.ok;
+    } catch {
+      return false;
+    }
+  },
+
+  // Auth & Farmer Endpoints
+  async login(phone) {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
+        method: "POST",
+        body: JSON.stringify({ phone: String(phone) }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Backend login notice:", err.message);
+      return null;
+    }
+  },
+
+  async register(farmerData) {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/auth/register`, {
+        method: "POST",
+        body: JSON.stringify({
+          name: farmerData.name,
+          phone: String(farmerData.phone),
+          preferred_language: farmerData.preferredLanguage || "kn",
+          state: farmerData.state || "Karnataka",
+          district: farmerData.district || "Dharwad",
+          village: farmerData.village || "Hebballi",
+          pin_code: farmerData.pinCode || "580112",
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Backend register notice:", err.message);
+      return null;
+    }
+  },
+
+  // Farms Endpoints
+  async getFarms() {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/farms`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Failed to fetch farms:", err.message);
+      return null;
+    }
+  },
+
+  async createFarm(farmData) {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/farms`, {
+        method: "POST",
+        body: JSON.stringify({
+          name: farmData.name,
+          location: farmData.location,
+          total_area: Number(farmData.totalArea || farmData.area || 1.0),
+          area_unit: farmData.areaUnit || "acres",
+          water_source: farmData.waterSource || "Borewell",
+          irrigation_type: farmData.irrigationType || "Drip Irrigation",
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Failed to create farm on backend:", err.message);
+      throw err;
+    }
+  },
+
+  // 1. Optimized Dashboard Summary (Fields + Latest Sensor Readings + Cached Weather in 1 call)
+  async getDashboardSummary() {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/dashboard/summary`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Backend summary unavailable, using local cache/mock:", err.message);
+      return null;
+    }
+  },
+
+  // 2. Fields Endpoints
+  async getFields() {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/fields`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Failed to fetch fields:", err.message);
+      return null;
+    }
+  },
+
+  async createField(fieldData) {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/fields`, {
+        method: "POST",
+        body: JSON.stringify({
+          name: fieldData.name,
+          area: Number(fieldData.area),
+          area_unit: fieldData.areaUnit || "acres",
+          latitude: Number(fieldData.latitude || 15.4589),
+          longitude: Number(fieldData.longitude || 75.0078),
+          soil_type: fieldData.soilType || "Black Cotton Soil (Deep Clay)",
+          crop_type: fieldData.cropType || "Bt Cotton",
+          variety: fieldData.variety || "",
+          sowing_date: fieldData.sowingDate || "",
+          growth_stage: fieldData.growthStage || "Vegetative Stage",
+          expected_harvest_date: fieldData.expectedHarvestDate || "",
+          sensors: fieldData.sensors || [],
+        }),
+      });
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.detail || `Failed with status ${res.status}`);
+      }
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Failed to create field on backend:", err.message);
+      throw err;
+    }
+  },
+
+  // 3. Sensors Endpoints
+  async getSensors() {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/sensors`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Failed to fetch sensors:", err.message);
+      return null;
+    }
+  },
+
+  async createSensor(sensorData) {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/sensors`, {
+        method: "POST",
+        body: JSON.stringify({
+          id: sensorData.id,
+          name: sensorData.name,
+          type: sensorData.type || "Capacitive FMCW Soil Sensor",
+          field_id: sensorData.fieldId || null,
+          field_name: sensorData.fieldName || "",
+          status: sensorData.status || "Online",
+          battery_level: Number(sensorData.batteryLevel || 95),
+          signal_strength: sensorData.signalStrength || "Strong (4G LTE-M)",
+          soil_moisture: Number(sensorData.soilMoisture || 36.0),
+          soil_temperature: Number(sensorData.soilTemperature || 26.0),
+          soil_humidity: Number(sensorData.soilHumidity || 72.0),
+        }),
+      });
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.detail || `Failed with status ${res.status}`);
+      }
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Failed to register sensor on backend:", err.message);
+      throw err;
+    }
+  },
+
+  // 4. Sensor Ingestion Endpoint (Strict validation)
+  async ingestSensorReading({ sensorId, fieldId, soilMoisture, soilTemperature, soilHumidity, status }) {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/readings/ingest`, {
+        method: "POST",
+        body: JSON.stringify({
+          sensor_id: sensorId,
+          field_id: fieldId,
+          soil_moisture: Number(soilMoisture),
+          soil_temperature: soilTemperature ? Number(soilTemperature) : 25.0,
+          soil_humidity: soilHumidity ? Number(soilHumidity) : 70.0,
+          status: status || "Online",
+        }),
+      });
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.detail || `Ingestion rejected (HTTP ${res.status})`);
+      }
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Sensor reading ingestion error:", err.message);
+      throw err;
+    }
+  },
+
+  // 5. Historical Readings Endpoint
+  async getHistoricalReadings({ sensorId, fieldId, timeRange = "7D" } = {}) {
+    try {
+      const params = new URLSearchParams({ time_range: timeRange });
+      if (sensorId) params.append("sensor_id", sensorId);
+      if (fieldId) params.append("field_id", fieldId);
+
+      const res = await fetchWithTimeout(`${API_BASE_URL}/readings/history?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Historical readings fetch error:", err.message);
+      return null;
+    }
+  },
+
+  // 6. Weather Forecast Endpoint
+  async getWeatherForecast(lat = 15.4589, lon = 75.0078) {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/weather/forecast?lat=${lat}&lon=${lon}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Weather fetch error:", err.message);
+      return null;
+    }
+  },
+
+  // 7. ML Dataset & Schema Endpoints
+  async getMLDataset(limit = 200) {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/ml/dataset?limit=${limit}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] ML dataset fetch error:", err.message);
+      return null;
+    }
+  },
+
+  async getMLSchema() {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/ml/schema`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] ML schema fetch error:", err.message);
+      return null;
+    }
+  },
+};
+

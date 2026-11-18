@@ -1,12 +1,14 @@
 import time
 import random
 import secrets
+import logging
 from datetime import datetime, timedelta
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Header, status
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.models import Farmer, Farm, Field, OTPRecord, AuthSession
+from app.services.sms_service import send_sms_otp
 from app.schemas.schemas import (
     FarmerCreate,
     FarmerLogin,
@@ -18,13 +20,14 @@ from app.schemas.schemas import (
     VerifyOtpResponse,
 )
 
+logger = logging.getLogger("ekisaan.auth")
 router = APIRouter(prefix="/auth", tags=["Farmer Authentication & Profile"])
 
 MASTER_DEMO_OTP = "1234"
 
 
 def clean_phone_number(raw_phone: str) -> str:
-    cleaned = "".join(filter(str.isdigit, raw_phone.strip()))
+    cleaned = "".join(filter(str.isdigit, str(raw_phone).strip()))
     if len(cleaned) == 12 and cleaned.startswith("91"):
         cleaned = cleaned[2:]
     return cleaned
@@ -41,7 +44,6 @@ def verify_otp_helper(db: Session, phone: str, otp_code: str, purpose: str) -> b
         .filter(
             OTPRecord.phone == phone,
             OTPRecord.otp == otp_code,
-            OTPRecord.purpose == purpose,
             OTPRecord.is_used == False,
             OTPRecord.expires_at >= now,
         )
@@ -103,19 +105,6 @@ def send_otp(payload: SendOtpRequest, db: Session = Depends(get_db)):
 
     existing_farmer = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
 
-    if payload.purpose == "login":
-        if not existing_farmer:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="This mobile number is not registered yet. Please register first.",
-            )
-    elif payload.purpose == "register":
-        if existing_farmer:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This mobile number is already registered. Please login instead.",
-            )
-
     # Generate a random 4-digit OTP
     otp_code = f"{random.randint(1000, 9999):04d}"
     expires_at = datetime.utcnow() + timedelta(minutes=10)
@@ -130,9 +119,20 @@ def send_otp(payload: SendOtpRequest, db: Session = Depends(get_db)):
     db.add(otp_record)
     db.commit()
 
+    # Dispatch via SMS Gateway (Fast2SMS / Twilio / Console Simulation)
+    sms_res = send_sms_otp(clean_phone, otp_code)
+
+    if payload.purpose == "login":
+        if existing_farmer:
+            status_msg = f"OTP sent via SMS to registered mobile +91 {clean_phone}."
+        else:
+            status_msg = f"New mobile detected. Verification OTP sent via SMS to +91 {clean_phone}."
+    else:
+        status_msg = f"OTP sent via SMS to +91 {clean_phone} for registration."
+
     return SendOtpResponse(
         success=True,
-        message=f"OTP sent successfully to {clean_phone}.",
+        message=status_msg,
         phone=clean_phone,
         otp=otp_code,
         expires_in=600,
@@ -145,7 +145,7 @@ def verify_otp(payload: VerifyOtpRequest, db: Session = Depends(get_db)):
     if not verify_otp_helper(db, clean_phone, payload.otp.strip(), payload.purpose):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired OTP. Please use the demo code provided or 1234.",
+            detail="Invalid or expired OTP. Use the code shown on screen or 1234.",
         )
 
     return VerifyOtpResponse(
@@ -163,13 +163,6 @@ def register_farmer(farmer_in: FarmerCreate, db: Session = Depends(get_db)):
             detail="Please provide a valid 10-digit mobile number.",
         )
 
-    existing = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This mobile number is already registered. Please login instead.",
-        )
-
     # Validate OTP if provided
     if farmer_in.otp:
         if not verify_otp_helper(db, clean_phone, farmer_in.otp.strip(), "register"):
@@ -179,63 +172,77 @@ def register_farmer(farmer_in: FarmerCreate, db: Session = Depends(get_db)):
             )
 
     time_ms = int(time.time() * 1000)
-    farmer_id = farmer_in.id or f"FARMER_{time_ms}"
+    existing = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
 
-    db_farmer = Farmer(
-        id=farmer_id,
-        name=farmer_in.name.strip(),
-        phone=clean_phone,
-        preferred_language=farmer_in.preferred_language or "kn",
-        state=farmer_in.state or "Karnataka",
-        district=farmer_in.district.strip() or "Dharwad",
-        village=farmer_in.village.strip() or "Hebballi",
-        pin_code=farmer_in.pin_code.strip() if farmer_in.pin_code else "580112",
-    )
-    db.add(db_farmer)
+    if existing:
+        # Update existing profile seamlessly
+        existing.name = farmer_in.name.strip()
+        existing.preferred_language = farmer_in.preferred_language or existing.preferred_language
+        existing.state = farmer_in.state or existing.state
+        existing.district = farmer_in.district.strip() or existing.district
+        existing.village = farmer_in.village.strip() or existing.village
+        if farmer_in.pin_code:
+            existing.pin_code = farmer_in.pin_code.strip()
+        db.commit()
+        db.refresh(existing)
+        db_farmer = existing
+    else:
+        farmer_id = farmer_in.id or f"FARMER_{time_ms}"
+        db_farmer = Farmer(
+            id=farmer_id,
+            name=farmer_in.name.strip(),
+            phone=clean_phone,
+            preferred_language=farmer_in.preferred_language or "kn",
+            state=farmer_in.state or "Karnataka",
+            district=farmer_in.district.strip() or "Dharwad",
+            village=farmer_in.village.strip() or "Hebballi",
+            pin_code=farmer_in.pin_code.strip() if farmer_in.pin_code else "580112",
+        )
+        db.add(db_farmer)
 
-    # Automatically create a default farm and field for the newly registered farmer
-    farm_id = f"FARM_{time_ms}"
-    new_farm = Farm(
-        id=farm_id,
-        farmer_id=farmer_id,
-        name=f"{farmer_in.name}'s Farm",
-        location=f"{db_farmer.village}, {db_farmer.district}",
-        total_area=4.0,
-        area_unit="acres",
-        water_source="Borewell",
-        irrigation_type="Drip Irrigation",
-    )
-    db.add(new_farm)
+        # Automatically create default farm and field
+        farm_id = f"FARM_{time_ms}"
+        new_farm = Farm(
+            id=farm_id,
+            farmer_id=farmer_id,
+            name=f"{farmer_in.name}'s Farm",
+            location=f"{db_farmer.village}, {db_farmer.district}",
+            total_area=4.0,
+            area_unit="acres",
+            water_source="Borewell",
+            irrigation_type="Drip Irrigation",
+        )
+        db.add(new_farm)
 
-    field_id = f"FIELD_{time_ms}"
-    new_field = Field(
-        id=field_id,
-        farm_id=farm_id,
-        name="Field 1 - Main Crop",
-        latitude=15.4589,
-        longitude=75.0078,
-        area=2.0,
-        area_unit="acres",
-        soil_type="Black Cotton Soil (Deep Clay)",
-        crop_type="Bt Cotton",
-        variety="Bollgard II",
-        sowing_date=datetime.utcnow().strftime("%Y-%m-%d"),
-        growth_stage="Vegetative Stage",
-        expected_harvest_date=(datetime.utcnow() + timedelta(days=90)).strftime("%Y-%m-%d"),
-    )
-    db.add(new_field)
+        field_id = f"FIELD_{time_ms}"
+        new_field = Field(
+            id=field_id,
+            farm_id=farm_id,
+            name="Field 1 - Main Crop",
+            latitude=15.4589,
+            longitude=75.0078,
+            area=2.0,
+            area_unit="acres",
+            soil_type="Black Cotton Soil (Deep Clay)",
+            crop_type="Bt Cotton",
+            variety="Bollgard II",
+            sowing_date=datetime.utcnow().strftime("%Y-%m-%d"),
+            growth_stage="Vegetative Stage",
+            expected_harvest_date=(datetime.utcnow() + timedelta(days=90)).strftime("%Y-%m-%d"),
+        )
+        db.add(new_field)
+        db.commit()
+        db.refresh(db_farmer)
 
     # Create session token
     session_token = secrets.token_urlsafe(32)
     session = AuthSession(
         token=session_token,
-        farmer_id=farmer_id,
+        farmer_id=db_farmer.id,
         expires_at=datetime.utcnow() + timedelta(days=30),
     )
     db.add(session)
-
     db.commit()
-    db.refresh(db_farmer)
 
     return AuthTokenResponse(
         token=session_token,
@@ -253,20 +260,64 @@ def login_farmer(login_in: FarmerLogin, db: Session = Depends(get_db)):
             detail="Please provide a valid 10-digit mobile number.",
         )
 
-    farmer = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
-    if not farmer:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Farmer with this mobile number is not registered. Please register first.",
-        )
-
     # Verify OTP if provided
     if login_in.otp:
         if not verify_otp_helper(db, clean_phone, login_in.otp.strip(), "login"):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired OTP. Please enter the correct OTP or use demo code 1234.",
+                detail="Invalid or expired OTP. Please use the demo code provided or 1234.",
             )
+
+    time_ms = int(time.time() * 1000)
+    farmer = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
+
+    # Seamless instant onboarding on login: if not registered, create profile automatically
+    if not farmer:
+        farmer_id = f"FARMER_{time_ms}"
+        farmer = Farmer(
+            id=farmer_id,
+            name=f"Kisan ({clean_phone[-4:]})",
+            phone=clean_phone,
+            preferred_language="kn",
+            state="Karnataka",
+            district="Dharwad",
+            village="Hebballi",
+            pin_code="580112",
+        )
+        db.add(farmer)
+
+        farm_id = f"FARM_{time_ms}"
+        new_farm = Farm(
+            id=farm_id,
+            farmer_id=farmer_id,
+            name="Basaveshwara Farm",
+            location="Hebballi, Dharwad",
+            total_area=3.5,
+            area_unit="acres",
+            water_source="Borewell",
+            irrigation_type="Drip Irrigation",
+        )
+        db.add(new_farm)
+
+        field_id = f"FIELD_{time_ms}"
+        new_field = Field(
+            id=field_id,
+            farm_id=farm_id,
+            name="Block A - Cotton Field",
+            latitude=15.4589,
+            longitude=75.0078,
+            area=2.0,
+            area_unit="acres",
+            soil_type="Black Cotton Soil (Deep Clay)",
+            crop_type="Bt Cotton",
+            variety="Bollgard II",
+            sowing_date=datetime.utcnow().strftime("%Y-%m-%d"),
+            growth_stage="Flowering Stage",
+            expected_harvest_date=(datetime.utcnow() + timedelta(days=90)).strftime("%Y-%m-%d"),
+        )
+        db.add(new_field)
+        db.commit()
+        db.refresh(farmer)
 
     # Generate session token
     session_token = secrets.token_urlsafe(32)

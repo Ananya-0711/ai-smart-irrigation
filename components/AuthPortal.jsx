@@ -23,6 +23,7 @@ import {
   Building,
   HeartHandshake,
   Wifi,
+  X,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ekisaanApi } from "@/services/api";
@@ -65,6 +66,7 @@ export default function AuthPortal({ initialTab = "login" }) {
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [incomingSms, setIncomingSms] = useState(null);
 
   const authT = t.auth;
 
@@ -132,7 +134,7 @@ export default function AuthPortal({ initialTab = "login" }) {
     setErrorMsg("");
     setSuccessMsg("");
 
-    const cleanPhone = loginPhone.trim().replace(/\D/g, "");
+    const cleanPhone = loginPhone.trim().replace(/\D/g, "").slice(-10);
     if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
       setErrorMsg(authT.errPhone);
       return;
@@ -144,7 +146,12 @@ export default function AuthPortal({ initialTab = "login" }) {
       const code = res.otp || "1234";
       setLoginSimulatedOtp(code);
       setLoginStep(2);
-      setSuccessMsg(res.message || "OTP generated successfully.");
+      setSuccessMsg(res.message || `OTP dispatched via SMS to +91 ${cleanPhone}.`);
+      setIncomingSms({
+        phone: cleanPhone,
+        otp: code,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      });
     } catch (err) {
       setErrorMsg(err.message || "Unable to send OTP. Please check your mobile number.");
     } finally {
@@ -157,12 +164,17 @@ export default function AuthPortal({ initialTab = "login" }) {
     setSuccessMsg("");
     setIsLoading(true);
     try {
-      const cleanPhone = loginPhone.trim().replace(/\D/g, "");
+      const cleanPhone = loginPhone.trim().replace(/\D/g, "").slice(-10);
       const res = await ekisaanApi.sendOtp(cleanPhone, "login");
       const code = res.otp || "1234";
       setLoginSimulatedOtp(code);
       setLoginOtp(["", "", "", ""]);
-      setSuccessMsg("New OTP sent successfully.");
+      setSuccessMsg(`New OTP sent to +91 ${cleanPhone}.`);
+      setIncomingSms({
+        phone: cleanPhone,
+        otp: code,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      });
     } catch (err) {
       setErrorMsg(err.message || "Failed to resend OTP.");
     } finally {
@@ -257,7 +269,7 @@ export default function AuthPortal({ initialTab = "login" }) {
       return;
     }
 
-    const cleanPhone = regForm.phone.trim().replace(/\D/g, "");
+    const cleanPhone = regForm.phone.trim().replace(/\D/g, "").slice(-10);
     if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
       setErrorMsg(authT.errPhone);
       return;
@@ -279,7 +291,12 @@ export default function AuthPortal({ initialTab = "login" }) {
       const code = res.otp || "1234";
       setRegSimulatedOtp(code);
       setRegStep(2);
-      setSuccessMsg(res.message || "OTP generated successfully.");
+      setSuccessMsg(res.message || `OTP dispatched via SMS to +91 ${cleanPhone}.`);
+      setIncomingSms({
+        phone: cleanPhone,
+        otp: code,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      });
     } catch (err) {
       setErrorMsg(err.message || "Unable to send OTP. Please check mobile number.");
     } finally {
@@ -292,12 +309,17 @@ export default function AuthPortal({ initialTab = "login" }) {
     setSuccessMsg("");
     setIsLoading(true);
     try {
-      const cleanPhone = regForm.phone.trim().replace(/\D/g, "");
+      const cleanPhone = regForm.phone.trim().replace(/\D/g, "").slice(-10);
       const res = await ekisaanApi.sendOtp(cleanPhone, "register");
       const code = res.otp || "1234";
       setRegSimulatedOtp(code);
       setRegOtp(["", "", "", ""]);
-      setSuccessMsg("New OTP sent successfully.");
+      setSuccessMsg(`New OTP sent to +91 ${cleanPhone}.`);
+      setIncomingSms({
+        phone: cleanPhone,
+        otp: code,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      });
     } catch (err) {
       setErrorMsg(err.message || "Failed to resend OTP.");
     } finally {
@@ -385,7 +407,67 @@ export default function AuthPortal({ initialTab = "login" }) {
   ];
 
   return (
-    <div className="min-h-screen ek-canvas text-slate-900 flex flex-col justify-between selection:bg-emerald-200">
+    <div className="min-h-screen ek-canvas text-slate-900 flex flex-col justify-between selection:bg-emerald-200 relative">
+      {/* Real-time SMS Notification Toast (Popup) */}
+      {incomingSms && (
+        <aside
+          aria-label="Incoming SMS Notification"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-md bg-slate-950/95 text-white backdrop-blur-xl rounded-3xl shadow-2xl border-2 border-emerald-500/50 p-4 animate-in slide-in-from-top-6 duration-300 ring-4 ring-emerald-500/10"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-600 to-lime-400 flex items-center justify-center text-slate-950 shadow-md shadow-emerald-500/20 shrink-0">
+                <Phone className="w-5 h-5 stroke-[2.5]" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    Incoming SMS • Messages
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-medium">{incomingSms.time}</span>
+                </div>
+                <p className="text-xs text-slate-200 mt-0.5 leading-snug">
+                  E-Kisaan OTP for <span className="font-bold text-white font-mono">+91 {incomingSms.phone}</span>
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIncomingSms(null)}
+              className="text-slate-400 hover:text-white p-1 rounded-xl hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="text-2xl font-mono font-black text-lime-300 bg-emerald-950/90 px-3 py-1 rounded-xl border border-emerald-500/50 tracking-widest shadow-inner">
+                {incomingSms.otp}
+              </span>
+              <span className="text-[10px] text-slate-400 hidden sm:inline">Valid for 10m</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (activeTab === "login") {
+                  setLoginOtp(incomingSms.otp.split(""));
+                } else {
+                  setRegOtp(incomingSms.otp.split(""));
+                }
+                setErrorMsg("");
+                setIncomingSms(null);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-lime-400 hover:from-emerald-400 hover:to-lime-300 active:scale-95 text-slate-950 font-black text-xs transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/20"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Tap to Auto-fill</span>
+            </button>
+          </div>
+        </aside>
+      )}
+
       {/* Top Header */}
       <header className="sticky top-0 z-20 bg-white/85 backdrop-blur-xl border-b border-emerald-950/10 shadow-[0_1px_12px_rgba(15,31,23,0.04)]">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
@@ -685,30 +767,35 @@ export default function AuthPortal({ initialTab = "login" }) {
 
                   {loginStep === 2 && (
                     <form onSubmit={handleLoginVerifyOtp} className="space-y-5">
-                      <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 space-y-2">
+                      <div className="p-4 rounded-3xl bg-gradient-to-tr from-emerald-50 via-lime-50/60 to-emerald-100/50 border-2 border-emerald-400 text-slate-900 space-y-3 shadow-sm">
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-                            <Sparkles className="w-4 h-4 text-amber-600" />
-                            {authT.demoOtpAlert}
+                          <span className="text-xs font-black uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
+                            SMS Sent to +91 {loginPhone}
                           </span>
-                          <span className="text-lg font-mono font-black text-amber-900 bg-amber-200/80 px-2.5 py-0.5 rounded-lg border border-amber-400">
+                          <span className="text-xl font-mono font-black text-emerald-950 bg-white px-3 py-1 rounded-xl border border-emerald-400 tracking-wider shadow-xs">
                             {loginSimulatedOtp}
                           </span>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (loginSimulatedOtp) {
-                              setLoginOtp(loginSimulatedOtp.split(""));
-                              setErrorMsg("");
-                            }
-                          }}
-                          className="text-xs font-bold text-emerald-800 underline hover:text-emerald-950 flex items-center gap-1"
-                        >
-                          {authT.useDemoCode}{" "}
-                          <span className="font-mono">{loginSimulatedOtp}</span>
-                        </button>
+                        <div className="flex items-center justify-between pt-2 border-t border-emerald-200/80 gap-2">
+                          <p className="text-[11px] text-emerald-800 font-medium">
+                            Auto-fill into the 4 boxes below:
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (loginSimulatedOtp) {
+                                setLoginOtp(loginSimulatedOtp.split(""));
+                                setErrorMsg("");
+                              }
+                            }}
+                            className="text-xs font-black text-slate-950 bg-emerald-400 hover:bg-emerald-300 active:scale-95 px-3 py-1.5 rounded-xl border border-emerald-500 shadow-xs flex items-center gap-1 transition-all"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>Auto-fill {loginSimulatedOtp}</span>
+                          </button>
+                        </div>
                       </div>
 
                       <div className="space-y-2">
@@ -900,30 +987,35 @@ export default function AuthPortal({ initialTab = "login" }) {
 
                   {regStep === 2 && (
                     <form onSubmit={handleRegVerify} className="space-y-5">
-                      <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 space-y-2">
+                      <div className="p-4 rounded-3xl bg-gradient-to-tr from-emerald-50 via-lime-50/60 to-emerald-100/50 border-2 border-emerald-400 text-slate-900 space-y-3 shadow-sm">
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-                            <Sparkles className="w-4 h-4 text-amber-600" />
-                            {authT.demoOtpAlert}
+                          <span className="text-xs font-black uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
+                            SMS Sent to +91 {regForm.phone}
                           </span>
-                          <span className="text-lg font-mono font-black text-amber-900 bg-amber-200/80 px-2.5 py-0.5 rounded-lg border border-amber-400">
+                          <span className="text-xl font-mono font-black text-emerald-950 bg-white px-3 py-1 rounded-xl border border-emerald-400 tracking-wider shadow-xs">
                             {regSimulatedOtp}
                           </span>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (regSimulatedOtp) {
-                              setRegOtp(regSimulatedOtp.split(""));
-                              setErrorMsg("");
-                            }
-                          }}
-                          className="text-xs font-bold text-emerald-800 underline hover:text-emerald-950 flex items-center gap-1"
-                        >
-                          {authT.useDemoCode}{" "}
-                          <span className="font-mono">{regSimulatedOtp}</span>
-                        </button>
+                        <div className="flex items-center justify-between pt-2 border-t border-emerald-200/80 gap-2">
+                          <p className="text-[11px] text-emerald-800 font-medium">
+                            Auto-fill into the 4 boxes below:
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (regSimulatedOtp) {
+                                setRegOtp(regSimulatedOtp.split(""));
+                                setErrorMsg("");
+                              }
+                            }}
+                            className="text-xs font-black text-slate-950 bg-emerald-400 hover:bg-emerald-300 active:scale-95 px-3 py-1.5 rounded-xl border border-emerald-500 shadow-xs flex items-center gap-1 transition-all"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>Auto-fill {regSimulatedOtp}</span>
+                          </button>
+                        </div>
                       </div>
 
                       <div className="space-y-2">

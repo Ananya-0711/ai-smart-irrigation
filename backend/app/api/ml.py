@@ -1,9 +1,46 @@
-from fastapi import APIRouter, Depends, Query, Response
+from typing import Optional, Dict, Any
+from fastapi import APIRouter, Depends, Query, Response, Body
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.services.ml_dataset_service import MLDatasetService
+from app.services.ml_trainer import MLTrainerService
 
 router = APIRouter(prefix="/ml", tags=["Machine Learning Dataset & Prediction"])
+
+
+@router.get("/model-info")
+def get_ml_model_info():
+    """
+    Returns the metadata, status, accuracy, and feature importances
+    of the trained Random Forest Smart Irrigation Ensemble.
+    """
+    return MLTrainerService.get_metadata()
+
+
+@router.post("/train")
+def train_ml_models():
+    """
+    Triggers on-demand training of the Dual Machine Learning Models
+    (Irrigation Classifier + Water Volume Regressor).
+    """
+    metadata = MLTrainerService.train_models()
+    return {
+        "success": True,
+        "message": "ML models trained and deployed successfully.",
+        "metadata": metadata,
+    }
+
+
+@router.post("/predict")
+def predict_irrigation(payload: Dict[str, Any] = Body(...)):
+    """
+    Runs real-time ML inference using the trained Random Forest pipelines.
+    Inputs: soil moisture, soil temperature, air temperature, air humidity,
+            wind speed, rain probability, crop type, growth stage, soil type.
+    Outputs: irrigation_required (0/1), urgency_level (0-3), recommended_water_liters,
+             confidence score, and agronomic action explanation.
+    """
+    return MLTrainerService.predict(payload)
 
 
 @router.get("/dataset")

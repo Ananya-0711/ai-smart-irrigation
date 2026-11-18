@@ -1,0 +1,54 @@
+{
+  "model_name": "E-Kisaan Smart Irrigation Ensemble (Random Forest)",
+  "version": "1.0.0",
+  "trained_at": "2026-11-18T11:20:27.287898",
+  "total_samples": 880,
+  "train_samples": 704,
+  "test_samples": 176,
+  "classifier_metrics": {
+    "algorithm": "RandomForestClassifier",
+    "accuracy": 1.0,
+    "f1_score": 1.0,
+    "urgency_accuracy": 0.9886
+  },
+  "regressor_metrics": {
+    "algorithm": "RandomForestRegressor",
+    "r2_score": 0.7945,
+    "mae_liters": 1024.3
+  },
+  "top_features": [
+    {
+      "feature": "soil_moisture",
+      "importance": 0.3443
+    },
+    {
+      "feature": "moisture_deficit",
+      "importance": 0.2838
+    },
+    {
+      "feature": "soil_humidity",
+      "importance": 0.1987
+    },
+    {
+      "feature": "air_humidity",
+      "importance": 0.0427
+    },
+    {
+      "feature": "air_temperature",
+      "importance": 0.0383
+    },
+    {
+      "feature": "rain_probability",
+      "importance": 0.0326
+    },
+    {
+      "feature": "month",
+      "importance": 0.0184
+    },
+    {
+      "feature": "soil_temperature",
+      "importance": 0.0131
+    }
+  ],
+  "status": "Ready & Serving"
+}

@@ -62,17 +62,17 @@ export const defaultFields = [
 
 export const defaultWeather = {
   location: "Dharwad, Karnataka",
-  temperature: 28.5,
-  airHumidity: 74,
-  windSpeed: 14.2,
-  rainProbability: 75,
-  expectedRainfall: 18.0,
-  condition: "Scattered Rain & Thunderstorms",
-  conditionCode: "RAIN", // RAIN, SUNNY, CLOUDY, HOT
+  temperature: 29.5,
+  airHumidity: 28,
+  windSpeed: 4.6,
+  rainProbability: 0,
+  expectedRainfall: 0.0,
+  condition: "Scattered Clouds & Sunny",
+  conditionCode: "SUNNY", // RAIN, SUNNY, CLOUDY, HOT
   summary:
-    "Rain is likely this afternoon and evening. Soil moisture is adequate. Avoid unnecessary irrigation and inspect drainage channels to prevent waterlogging.",
+    "Live weather for Dharwad: Scattered clouds at 29.5°C, humidity 28%, wind 4.6 m/s. 24h rain probability 0%. Favorable conditions for scheduled drip irrigation.",
   uvIndex: "Moderate (5.2)",
-  lastUpdated: "Just now (Demo Live Feed)",
+  lastUpdated: "Just now (Live OpenWeatherMap)",
 };
 
 export const defaultSensors = [

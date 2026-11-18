@@ -81,66 +81,91 @@ class WeatherService:
 
     @staticmethod
     def _fetch_from_openweathermap(lat: float, lon: float, api_key: str) -> Optional[WeatherResponse]:
-        url = (
+        curr_url = (
             f"https://api.openweathermap.org/data/2.5/weather?"
             f"lat={lat}&lon={lon}&appid={api_key}&units=metric"
         )
+        forecast_url = (
+            f"https://api.openweathermap.org/data/2.5/forecast?"
+            f"lat={lat}&lon={lon}&appid={api_key}&units=metric"
+        )
         try:
-            req = urllib.request.Request(
-                url,
+            req_curr = urllib.request.Request(
+                curr_url,
                 headers={"User-Agent": "EKisaanSmartIrrigation/1.0"}
             )
-            with urllib.request.urlopen(req, timeout=5) as response:
-                if response.status == 200:
-                    data = json.loads(response.read().decode("utf-8"))
-                    main = data.get("main", {})
-                    weather_desc = data.get("weather", [{}])[0]
-                    wind = data.get("wind", {})
-                    rain = data.get("rain", {})
+            with urllib.request.urlopen(req_curr, timeout=5) as resp:
+                if resp.status != 200:
+                    return None
+                data = json.loads(resp.read().decode("utf-8"))
 
-                    temp = float(main.get("temp", 28.5))
-                    humidity = float(main.get("humidity", 65.0))
-                    wind_speed = float(wind.get("speed", 12.0))
-                    expected_rain = float(rain.get("1h", 0.0) or rain.get("3h", 0.0))
-                    condition = weather_desc.get("main", "Clear").title()
-                    desc = weather_desc.get("description", "Clear sky").capitalize()
-                    city = data.get("name") or "Dharwad, Karnataka"
+            main = data.get("main", {})
+            weather_desc = data.get("weather", [{}])[0]
+            wind = data.get("wind", {})
+            curr_rain = data.get("rain", {})
 
-                    # Map condition code
-                    condition_code = "SUNNY"
-                    if "rain" in condition.lower() or "drizzle" in condition.lower():
-                        condition_code = "RAIN"
-                        rain_prob = 80.0
-                    elif "cloud" in condition.lower():
-                        condition_code = "CLOUDY"
-                        rain_prob = 35.0
-                    elif temp > 35.0:
-                        condition_code = "HOT"
-                        rain_prob = 10.0
-                    else:
-                        rain_prob = 15.0
+            temp = round(float(main.get("temp", 28.5)), 1)
+            humidity = round(float(main.get("humidity", 55.0)), 1)
+            wind_speed = round(float(wind.get("speed", 4.5)), 1)
+            condition = weather_desc.get("main", "Clear").title()
+            desc = weather_desc.get("description", "Clear sky").capitalize()
+            city = data.get("name") or "Dharwad"
 
-                    summary = (
-                        f"Live weather for {city}: {desc} at {temp}°C, humidity {humidity}%. "
-                        f"{'Rain expected; hold off on heavy irrigation.' if condition_code == 'RAIN' else 'Favorable conditions for scheduled drip irrigation.'}"
-                    )
+            # Query 5-day / 3-hour forecast for real precipitation probability and volumes
+            rain_prob = 10.0
+            expected_rain = round(float(curr_rain.get("1h", 0.0) or curr_rain.get("3h", 0.0)), 2)
+            try:
+                req_fc = urllib.request.Request(
+                    forecast_url,
+                    headers={"User-Agent": "EKisaanSmartIrrigation/1.0"}
+                )
+                with urllib.request.urlopen(req_fc, timeout=4) as fc_resp:
+                    if fc_resp.status == 200:
+                        fc_data = json.loads(fc_resp.read().decode("utf-8"))
+                        next_24h = fc_data.get("list", [])[:8]
+                        if next_24h:
+                            pops = [item.get("pop", 0) for item in next_24h]
+                            rain_prob = round(float(max(pops)) * 100, 1)
+                            expected_rain = round(sum(
+                                float(item.get("rain", {}).get("3h", 0))
+                                for item in next_24h
+                                if isinstance(item.get("rain"), dict)
+                            ), 2)
+            except Exception as fc_err:
+                logger.info(f"Forecast enrichment notice: {fc_err}. Using current precipitation index.")
 
-                    return WeatherResponse(
-                        location=f"{city}, India",
-                        latitude=lat,
-                        longitude=lon,
-                        temperature=temp,
-                        air_humidity=humidity,
-                        wind_speed=wind_speed,
-                        rain_probability=rain_prob,
-                        expected_rainfall=expected_rain,
-                        condition=desc,
-                        condition_code=condition_code,
-                        summary=summary,
-                        uv_index="Moderate (5.2)",
-                        last_updated="Just now (Live OpenWeatherMap)",
-                        is_cached=False,
-                    )
+            # Map condition code
+            if expected_rain > 1.0 or rain_prob >= 50.0 or "rain" in condition.lower() or "drizzle" in condition.lower():
+                condition_code = "RAIN"
+            elif "cloud" in condition.lower():
+                condition_code = "CLOUDY"
+            elif temp > 35.0:
+                condition_code = "HOT"
+            else:
+                condition_code = "SUNNY"
+
+            summary = (
+                f"Live forecast for {city}: {desc} at {temp}°C, humidity {humidity}%, wind {wind_speed} m/s. "
+                f"24h rain probability: {rain_prob}%. "
+                f"{'Rain expected; delay irrigation cycle.' if condition_code == 'RAIN' else 'Favorable conditions for scheduled drip irrigation.'}"
+            )
+
+            return WeatherResponse(
+                location=f"{city}, India",
+                latitude=lat,
+                longitude=lon,
+                temperature=temp,
+                air_humidity=humidity,
+                wind_speed=wind_speed,
+                rain_probability=rain_prob,
+                expected_rainfall=expected_rain,
+                condition=desc,
+                condition_code=condition_code,
+                summary=summary,
+                uv_index="Moderate (5.2)",
+                last_updated="Just now (Live OpenWeatherMap)",
+                is_cached=False,
+            )
         except urllib.error.HTTPError as e:
             logger.warning(f"OpenWeatherMap API returned HTTP {e.code}: {e.reason}")
         except Exception as e:
@@ -151,22 +176,22 @@ class WeatherService:
     @staticmethod
     def _get_fallback_weather(lat: float, lon: float) -> WeatherResponse:
         """
-        Reliable agricultural demo fallback when internet or API key is unactivated.
+        Realistic agricultural demo fallback when internet or API key is unactivated.
         """
         return WeatherResponse(
             location="Dharwad, Karnataka",
             latitude=lat,
             longitude=lon,
-            temperature=28.5,
-            air_humidity=74.0,
-            wind_speed=14.2,
-            rain_probability=75.0,
-            expected_rainfall=18.0,
-            condition="Scattered Rain & Thunderstorms",
-            condition_code="RAIN",
+            temperature=29.2,
+            air_humidity=32.0,
+            wind_speed=4.5,
+            rain_probability=0.0,
+            expected_rainfall=0.0,
+            condition="Scattered Clouds & Sunny",
+            condition_code="SUNNY",
             summary=(
-                "Rain is likely this afternoon and evening. Soil moisture is adequate. "
-                "Avoid unnecessary irrigation and inspect drainage channels to prevent waterlogging."
+                "Weather in Dharwad is warm and mostly clear. Soil conditions are stable. "
+                "Favorable for regular scheduled drip irrigation cycles."
             ),
             uv_index="Moderate (5.2)",
             last_updated="Just now (Regional Agro Forecast)",

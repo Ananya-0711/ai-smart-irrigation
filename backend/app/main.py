@@ -18,6 +18,7 @@ from app.api import (
     weather_router,
     dashboard_router,
     ml_router,
+    sarvam_router,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -219,6 +220,7 @@ app.include_router(readings_router, prefix="/api")
 app.include_router(weather_router, prefix="/api")
 app.include_router(dashboard_router, prefix="/api")
 app.include_router(ml_router, prefix="/api")
+app.include_router(sarvam_router, prefix="/api")
 
 
 @app.get("/", tags=["Health Check"])

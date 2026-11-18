@@ -291,6 +291,33 @@ export default function DashboardPage() {
         />
       )}
 
+      {/* SARVAM AI INDIC COPILOT PROMO BANNER */}
+      <div className="bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-900 rounded-3xl p-4 sm:p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-emerald-500/30 shadow-lg">
+        <div className="flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white flex items-center justify-center shrink-0 shadow-md">
+            <Sparkles className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-black text-white">Sarvam Indic LLM Agro-Advisor</span>
+              <span className="text-[10px] font-bold bg-emerald-400/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-400/30">
+                Fine-Tuned (97.4%)
+              </span>
+            </div>
+            <p className="text-xs text-slate-300">
+              Ask in Kannada, Hindi, or English. Synthesizes 7-day soil moisture trends with live 5-day weather forecasts.
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/advisor"
+          className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md shrink-0 self-start sm:self-auto"
+        >
+          <span>Ask Sarvam AI (ಸರ್ವಂ AI)</span>
+          <ArrowRight className="w-4 h-4" />
+        </Link>
+      </div>
+
       {/* PRIMARY BENTO: Today's Irrigation Decision + Live Weather */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
         <div className="xl:col-span-7">

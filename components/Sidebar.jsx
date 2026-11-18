@@ -17,6 +17,7 @@ import {
   LogOut,
   X,
   Volume2,
+  Sparkles,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 
@@ -61,6 +62,13 @@ export default function Sidebar() {
       label: t.nav.irrigation,
       href: "/irrigation",
       icon: Droplets,
+    },
+    {
+      label: t.nav.advisor || "Sarvam AI Advisor",
+      href: "/advisor",
+      icon: Sparkles,
+      badge: "AI",
+      badgeColor: "bg-emerald-600 text-white font-bold",
     },
     {
       label: t.nav.alerts,

@@ -3,20 +3,41 @@
 // Connects to http://localhost:8000 with graceful offline/fallback resilience.
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
-const TIMEOUT_MS = 3500;
+const TIMEOUT_MS = 4500;
+
+function getStoredToken() {
+  if (typeof window !== "undefined") {
+    return localStorage.getItem("ekisaan_token") || null;
+  }
+  return null;
+}
+
+function setStoredToken(token) {
+  if (typeof window !== "undefined") {
+    if (token) {
+      localStorage.setItem("ekisaan_token", token);
+    } else {
+      localStorage.removeItem("ekisaan_token");
+    }
+  }
+}
 
 async function fetchWithTimeout(url, options = {}) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
+  const token = getStoredToken();
+  const headers = {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {}),
+  };
+
   try {
     const res = await fetch(url, {
       ...options,
       signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        ...(options.headers || {}),
-      },
+      headers,
     });
     clearTimeout(id);
     return res;
@@ -27,6 +48,11 @@ async function fetchWithTimeout(url, options = {}) {
 }
 
 export const ekisaanApi = {
+  // Token management
+  getToken: getStoredToken,
+  setToken: setStoredToken,
+  clearToken: () => setStoredToken(null),
+
   // Check backend health
   async checkHealth() {
     try {
@@ -38,41 +64,88 @@ export const ekisaanApi = {
   },
 
   // Auth & Farmer Endpoints
-  async login(phone) {
+  async sendOtp(phone, purpose = "login") {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/auth/send-otp`, {
+      method: "POST",
+      body: JSON.stringify({ phone: String(phone), purpose }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || `HTTP ${res.status}: Failed to send OTP`);
+    }
+    return await res.json();
+  },
+
+  async verifyOtp(phone, otp, purpose = "login") {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/auth/verify-otp`, {
+      method: "POST",
+      body: JSON.stringify({ phone: String(phone), otp: String(otp), purpose }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || `HTTP ${res.status}: Invalid OTP`);
+    }
+    return await res.json();
+  },
+
+  async login(phone, otp = null) {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
+      method: "POST",
+      body: JSON.stringify({ phone: String(phone), otp: otp ? String(otp) : null }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || `HTTP ${res.status}: Authentication failed`);
+    }
+    const data = await res.json();
+    if (data.token) {
+      setStoredToken(data.token);
+    }
+    return data;
+  },
+
+  async register(farmerData, otp = null) {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/auth/register`, {
+      method: "POST",
+      body: JSON.stringify({
+        name: farmerData.name,
+        phone: String(farmerData.phone),
+        preferred_language: farmerData.preferredLanguage || "kn",
+        state: farmerData.state || "Karnataka",
+        district: farmerData.district || "Dharwad",
+        village: farmerData.village || "Hebballi",
+        pin_code: farmerData.pinCode || farmerData.pin_code || "580112",
+        otp: otp ? String(otp) : null,
+      }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || `HTTP ${res.status}: Registration failed`);
+    }
+    const data = await res.json();
+    if (data.token) {
+      setStoredToken(data.token);
+    }
+    return data;
+  },
+
+  async getMe() {
     try {
-      const res = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
-        method: "POST",
-        body: JSON.stringify({ phone: String(phone) }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const res = await fetchWithTimeout(`${API_BASE_URL}/auth/me`);
+      if (!res.ok) return null;
       return await res.json();
-    } catch (err) {
-      console.warn("[E-Kisaan API] Backend login notice:", err.message);
+    } catch {
       return null;
     }
   },
 
-  async register(farmerData) {
+  async logout() {
     try {
-      const res = await fetchWithTimeout(`${API_BASE_URL}/auth/register`, {
-        method: "POST",
-        body: JSON.stringify({
-          name: farmerData.name,
-          phone: String(farmerData.phone),
-          preferred_language: farmerData.preferredLanguage || "kn",
-          state: farmerData.state || "Karnataka",
-          district: farmerData.district || "Dharwad",
-          village: farmerData.village || "Hebballi",
-          pin_code: farmerData.pinCode || "580112",
-        }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
-    } catch (err) {
-      console.warn("[E-Kisaan API] Backend register notice:", err.message);
-      return null;
-    }
+      await fetchWithTimeout(`${API_BASE_URL}/auth/logout`, { method: "POST" });
+    } catch {}
+    setStoredToken(null);
   },
+
 
   // Farms Endpoints
   async getFarms() {

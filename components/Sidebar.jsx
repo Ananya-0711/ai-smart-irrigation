@@ -204,8 +204,8 @@ export default function Sidebar() {
           {!isSidebarCollapsed && (
             <button
               type="button"
-              onClick={() => {
-                logout();
+              onClick={async () => {
+                await logout();
                 router.push("/");
               }}
               className="p-1.5 text-emerald-200/60 hover:text-rose-400 rounded-xl hover:bg-emerald-900/50 transition-colors"

@@ -16,10 +16,36 @@ class FarmerBase(BaseModel):
 
 class FarmerCreate(FarmerBase):
     id: Optional[str] = None
+    otp: Optional[str] = None
 
 
 class FarmerLogin(BaseModel):
     phone: str
+    otp: Optional[str] = None
+
+
+class SendOtpRequest(BaseModel):
+    phone: str
+    purpose: str = "login"  # "login" or "register"
+
+
+class SendOtpResponse(BaseModel):
+    success: bool
+    message: str
+    phone: str
+    otp: Optional[str] = None
+    expires_in: int = 600
+
+
+class VerifyOtpRequest(BaseModel):
+    phone: str
+    otp: str
+    purpose: str = "login"
+
+
+class VerifyOtpResponse(BaseModel):
+    success: bool
+    message: str
 
 
 class FarmerResponse(FarmerBase):
@@ -28,6 +54,13 @@ class FarmerResponse(FarmerBase):
 
     class Config:
         from_attributes = True
+
+
+class AuthTokenResponse(BaseModel):
+    token: str
+    token_type: str = "bearer"
+    farmer: FarmerResponse
+
 
 
 # --- FARM SCHEMAS ---

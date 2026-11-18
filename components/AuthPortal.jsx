@@ -25,6 +25,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
+import { ekisaanApi } from "@/services/api";
 
 export default function AuthPortal({ initialTab = "login" }) {
   const router = useRouter();
@@ -126,7 +127,7 @@ export default function AuthPortal({ initialTab = "login" }) {
   };
 
   // --- LOGIN HANDLERS ---
-  const handleLoginSendOtp = (e) => {
+  const handleLoginSendOtp = async (e) => {
     e.preventDefault();
     setErrorMsg("");
     setSuccessMsg("");
@@ -138,12 +139,56 @@ export default function AuthPortal({ initialTab = "login" }) {
     }
 
     setIsLoading(true);
-    setTimeout(() => {
-      const generatedCode = String(Math.floor(1000 + Math.random() * 9000));
-      setLoginSimulatedOtp(generatedCode);
+    try {
+      const res = await ekisaanApi.sendOtp(cleanPhone, "login");
+      const code = res.otp || "1234";
+      setLoginSimulatedOtp(code);
       setLoginStep(2);
+      setSuccessMsg(res.message || "OTP generated successfully.");
+    } catch (err) {
+      setErrorMsg(err.message || "Unable to send OTP. Please check your mobile number.");
+    } finally {
       setIsLoading(false);
-    }, 500);
+    }
+  };
+
+  const handleResendLoginOtp = async () => {
+    setErrorMsg("");
+    setSuccessMsg("");
+    setIsLoading(true);
+    try {
+      const cleanPhone = loginPhone.trim().replace(/\D/g, "");
+      const res = await ekisaanApi.sendOtp(cleanPhone, "login");
+      const code = res.otp || "1234";
+      setLoginSimulatedOtp(code);
+      setLoginOtp(["", "", "", ""]);
+      setSuccessMsg("New OTP sent successfully.");
+    } catch (err) {
+      setErrorMsg(err.message || "Failed to resend OTP.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleQuickDemoLogin = async () => {
+    setErrorMsg("");
+    setSuccessMsg("");
+    setIsLoading(true);
+    try {
+      const res = await login("9876543210", "1234");
+      if (res.success) {
+        setSuccessMsg(authT.successLogin || "Login successful! Redirecting...");
+        setTimeout(() => {
+          router.push("/dashboard");
+        }, 400);
+      } else {
+        setErrorMsg(res.error || "Demo login failed.");
+      }
+    } catch (err) {
+      setErrorMsg(err.message || "Demo login failed.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleLoginOtpChange = (index, value) => {
@@ -165,9 +210,10 @@ export default function AuthPortal({ initialTab = "login" }) {
     }
   };
 
-  const handleLoginVerifyOtp = (e) => {
+  const handleLoginVerifyOtp = async (e) => {
     e.preventDefault();
     setErrorMsg("");
+    setSuccessMsg("");
     const entered = loginOtp.join("");
 
     if (entered.length !== 4) {
@@ -175,18 +221,23 @@ export default function AuthPortal({ initialTab = "login" }) {
       return;
     }
 
-    if (entered !== loginSimulatedOtp && entered !== "1234") {
-      setErrorMsg("Incorrect OTP. Use the demo code displayed above or 1234.");
-      return;
-    }
-
     setIsLoading(true);
-    setSuccessMsg(authT.successLogin);
-
-    setTimeout(() => {
-      login(loginPhone);
-      router.push("/dashboard");
-    }, 600);
+    try {
+      const cleanPhone = loginPhone.trim().replace(/\D/g, "");
+      const res = await login(cleanPhone, entered);
+      if (res.success) {
+        setSuccessMsg(authT.successLogin || "Login successful! Redirecting...");
+        setTimeout(() => {
+          router.push("/dashboard");
+        }, 400);
+      } else {
+        setErrorMsg(res.error || "Incorrect OTP or authentication failed.");
+      }
+    } catch (err) {
+      setErrorMsg(err.message || "Authentication error.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   // --- REGISTRATION HANDLERS ---
@@ -196,9 +247,10 @@ export default function AuthPortal({ initialTab = "login" }) {
     setErrorMsg("");
   };
 
-  const handleRegSendOtp = (e) => {
+  const handleRegSendOtp = async (e) => {
     e.preventDefault();
     setErrorMsg("");
+    setSuccessMsg("");
 
     if (!regForm.name.trim()) {
       setErrorMsg(authT.errName);
@@ -222,12 +274,35 @@ export default function AuthPortal({ initialTab = "login" }) {
     }
 
     setIsLoading(true);
-    setTimeout(() => {
-      const generatedCode = String(Math.floor(1000 + Math.random() * 9000));
-      setRegSimulatedOtp(generatedCode);
+    try {
+      const res = await ekisaanApi.sendOtp(cleanPhone, "register");
+      const code = res.otp || "1234";
+      setRegSimulatedOtp(code);
       setRegStep(2);
+      setSuccessMsg(res.message || "OTP generated successfully.");
+    } catch (err) {
+      setErrorMsg(err.message || "Unable to send OTP. Please check mobile number.");
+    } finally {
       setIsLoading(false);
-    }, 500);
+    }
+  };
+
+  const handleResendRegOtp = async () => {
+    setErrorMsg("");
+    setSuccessMsg("");
+    setIsLoading(true);
+    try {
+      const cleanPhone = regForm.phone.trim().replace(/\D/g, "");
+      const res = await ekisaanApi.sendOtp(cleanPhone, "register");
+      const code = res.otp || "1234";
+      setRegSimulatedOtp(code);
+      setRegOtp(["", "", "", ""]);
+      setSuccessMsg("New OTP sent successfully.");
+    } catch (err) {
+      setErrorMsg(err.message || "Failed to resend OTP.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleRegOtpChange = (index, value) => {
@@ -249,9 +324,10 @@ export default function AuthPortal({ initialTab = "login" }) {
     }
   };
 
-  const handleRegVerify = (e) => {
+  const handleRegVerify = async (e) => {
     e.preventDefault();
     setErrorMsg("");
+    setSuccessMsg("");
     const entered = regOtp.join("");
 
     if (entered.length !== 4) {
@@ -259,25 +335,33 @@ export default function AuthPortal({ initialTab = "login" }) {
       return;
     }
 
-    if (entered !== regSimulatedOtp && entered !== "1234") {
-      setErrorMsg("Incorrect OTP. Use the demo code displayed above or 1234.");
-      return;
-    }
-
     setIsLoading(true);
-    setSuccessMsg(authT.successRegister);
+    try {
+      const res = await register(
+        {
+          name: regForm.name.trim(),
+          phone: regForm.phone.trim(),
+          preferredLanguage: regForm.preferredLanguage,
+          state: regForm.state,
+          district: regForm.district.trim(),
+          village: regForm.village.trim(),
+        },
+        entered
+      );
 
-    setTimeout(() => {
-      register({
-        name: regForm.name.trim(),
-        phone: regForm.phone.trim(),
-        preferredLanguage: regForm.preferredLanguage,
-        state: regForm.state,
-        district: regForm.district.trim(),
-        village: regForm.village.trim(),
-      });
-      router.push("/dashboard");
-    }, 600);
+      if (res.success) {
+        setSuccessMsg(authT.successRegister || "Registration successful! Redirecting...");
+        setTimeout(() => {
+          router.push("/dashboard");
+        }, 400);
+      } else {
+        setErrorMsg(res.error || "Registration failed. Please check OTP.");
+      }
+    } catch (err) {
+      setErrorMsg(err.message || "Registration failed.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const languagesList = [
@@ -492,9 +576,29 @@ export default function AuthPortal({ initialTab = "login" }) {
 
               {/* Messages */}
               {errorMsg && (
-                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-medium flex items-start gap-2.5 animate-in fade-in">
-                  <Info className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{errorMsg}</span>
+                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-medium flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 animate-in fade-in">
+                  <div className="flex items-start gap-2.5">
+                    <Info className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{errorMsg}</span>
+                  </div>
+                  {(errorMsg.toLowerCase().includes("not registered") || errorMsg.toLowerCase().includes("register first")) && (
+                    <button
+                      type="button"
+                      onClick={() => handleTabSwitch("register")}
+                      className="shrink-0 px-2.5 py-1 rounded-lg bg-rose-200/60 hover:bg-rose-200 text-rose-900 text-xs font-bold underline"
+                    >
+                      Go to Register &rarr;
+                    </button>
+                  )}
+                  {(errorMsg.toLowerCase().includes("already registered") || errorMsg.toLowerCase().includes("login instead")) && (
+                    <button
+                      type="button"
+                      onClick={() => handleTabSwitch("login")}
+                      className="shrink-0 px-2.5 py-1 rounded-lg bg-rose-200/60 hover:bg-rose-200 text-rose-900 text-xs font-bold underline"
+                    >
+                      Go to Login &rarr;
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -558,6 +662,23 @@ export default function AuthPortal({ initialTab = "login" }) {
                             <ArrowRight className="w-5 h-5" />
                           </>
                         )}
+                      </button>
+
+                      <div className="relative flex items-center justify-center my-1">
+                        <div className="border-t border-slate-200 w-full" />
+                        <span className="bg-white px-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          or
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleQuickDemoLogin}
+                        disabled={isLoading}
+                        className="w-full py-3 px-4 rounded-2xl border-2 border-emerald-600/25 bg-emerald-50/70 hover:bg-emerald-100/70 active:scale-[0.99] text-emerald-800 text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-xs"
+                      >
+                        <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>{authT.demoQuickLogin || "One-Click Demo Farmer Login (9876543210)"}</span>
                       </button>
                     </form>
                   )}
@@ -646,17 +767,11 @@ export default function AuthPortal({ initialTab = "login" }) {
                       <div className="text-center">
                         <button
                           type="button"
-                          onClick={() => {
-                            const newOtpCode = String(
-                              Math.floor(1000 + Math.random() * 9000)
-                            );
-                            setLoginSimulatedOtp(newOtpCode);
-                            setLoginOtp(["", "", "", ""]);
-                            setErrorMsg("");
-                          }}
+                          onClick={handleResendLoginOtp}
+                          disabled={isLoading}
                           className="text-xs font-bold text-slate-500 hover:text-emerald-700 transition-colors inline-flex items-center gap-1.5"
                         >
-                          <RefreshCw className="w-3.5 h-3.5" />
+                          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
                           <span>{authT.resendOtp}</span>
                         </button>
                       </div>
@@ -863,6 +978,18 @@ export default function AuthPortal({ initialTab = "login" }) {
                           </>
                         )}
                       </button>
+
+                      <div className="text-center">
+                        <button
+                          type="button"
+                          onClick={handleResendRegOtp}
+                          disabled={isLoading}
+                          className="text-xs font-bold text-slate-500 hover:text-emerald-700 transition-colors inline-flex items-center gap-1.5"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+                          <span>{authT.resendOtp}</span>
+                        </button>
+                      </div>
                     </form>
                   )}
                 </div>

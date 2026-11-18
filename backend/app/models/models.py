@@ -138,3 +138,27 @@ class WeatherRecord(Base):
         Index("idx_weather_lat_lon_time", "latitude", "longitude", "recorded_at"),
     )
 
+
+class OTPRecord(Base):
+    __tablename__ = "otp_records"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    phone = Column(String(20), index=True, nullable=False)
+    otp = Column(String(10), nullable=False)
+    purpose = Column(String(20), default="login")  # 'login' or 'register'
+    created_at = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+    is_used = Column(Boolean, default=False)
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+
+    token = Column(String(128), primary_key=True, index=True)
+    farmer_id = Column(String(64), ForeignKey("farmers.id"), nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+
+    farmer = relationship("Farmer")
+
+

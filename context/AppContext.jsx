@@ -125,36 +125,31 @@ export function AppProvider({ children }) {
     }
   };
 
-  const login = (phone) => {
-    setFarmer((prev) => {
-      // Retain the farmer's registered name if already set
-      const updated = {
-        ...prev,
-        phone,
-        isLoggedIn: true,
-      };
-      if (typeof window !== "undefined") {
-        localStorage.setItem("ekisaan_farmer", JSON.stringify(updated));
+  const login = async (phone, otp = null) => {
+    try {
+      const data = await ekisaanApi.login(phone, otp);
+      if (data && data.farmer) {
+        const authedFarmer = {
+          ...defaultFarmer,
+          ...data.farmer,
+          preferredLanguage: data.farmer.preferred_language || "kn",
+          pinCode: data.farmer.pin_code || "580112",
+          isLoggedIn: true,
+        };
+        setFarmer(authedFarmer);
+        if (authedFarmer.preferredLanguage) {
+          setLanguage(authedFarmer.preferredLanguage);
+        }
+        if (typeof window !== "undefined") {
+          localStorage.setItem("ekisaan_farmer", JSON.stringify(authedFarmer));
+        }
+        return { success: true, farmer: authedFarmer };
       }
-      return updated;
-    });
-
-    // Synchronize login with backend
-    ekisaanApi.login(phone).then((backendFarmer) => {
-      if (backendFarmer) {
-        setFarmer((prev) => {
-          const merged = {
-            ...prev,
-            ...backendFarmer,
-            isLoggedIn: true,
-          };
-          if (typeof window !== "undefined") {
-            localStorage.setItem("ekisaan_farmer", JSON.stringify(merged));
-          }
-          return merged;
-        });
-      }
-    }).catch(() => {});
+      return { success: false, error: "Failed to authenticate with server." };
+    } catch (err) {
+      console.warn("[AppContext] Login error:", err.message);
+      return { success: false, error: err.message || "Login failed." };
+    }
   };
 
   const updateFarmer = (partialData) => {
@@ -167,32 +162,44 @@ export function AppProvider({ children }) {
     });
   };
 
-  const register = (farmerData) => {
-    const newFarmer = {
-      ...defaultFarmer,
-      ...farmerData,
-      isLoggedIn: true,
-      registeredAt: new Date().toISOString().split("T")[0],
-    };
-    setFarmer(newFarmer);
-    if (farmerData.preferredLanguage) {
-      setLanguage(farmerData.preferredLanguage);
+  const register = async (farmerData, otp = null) => {
+    try {
+      const data = await ekisaanApi.register(farmerData, otp);
+      if (data && data.farmer) {
+        const newFarmer = {
+          ...defaultFarmer,
+          ...data.farmer,
+          preferredLanguage: data.farmer.preferred_language || farmerData.preferredLanguage || "kn",
+          pinCode: data.farmer.pin_code || farmerData.pinCode || "580112",
+          isLoggedIn: true,
+          registeredAt: new Date().toISOString().split("T")[0],
+        };
+        setFarmer(newFarmer);
+        if (newFarmer.preferredLanguage) {
+          setLanguage(newFarmer.preferredLanguage);
+        }
+        if (typeof window !== "undefined") {
+          localStorage.setItem("ekisaan_farmer", JSON.stringify(newFarmer));
+        }
+        return { success: true, farmer: newFarmer };
+      }
+      return { success: false, error: "Registration failed." };
+    } catch (err) {
+      console.warn("[AppContext] Register error:", err.message);
+      return { success: false, error: err.message || "Registration failed." };
     }
-    if (typeof window !== "undefined") {
-      localStorage.setItem("ekisaan_farmer", JSON.stringify(newFarmer));
-    }
-
-    // Persist registration to backend database
-    ekisaanApi.register(newFarmer).catch((err) => {
-      console.warn("[AppContext] Backend registration sync notice:", err.message);
-    });
   };
 
-  const logout = () => {
-    const updated = { ...farmer, isLoggedIn: false };
+  const logout = async () => {
+    try {
+      await ekisaanApi.logout();
+    } catch {}
+    ekisaanApi.clearToken();
+    const updated = { ...defaultFarmer, isLoggedIn: false };
     setFarmer(updated);
     if (typeof window !== "undefined") {
-      localStorage.setItem("ekisaan_farmer", JSON.stringify(updated));
+      localStorage.removeItem("ekisaan_farmer");
+      localStorage.removeItem("ekisaan_token");
     }
   };
 

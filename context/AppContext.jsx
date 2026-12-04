@@ -36,12 +36,94 @@ export function AppProvider({ children }) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
+  const clearSessionState = useCallback(() => {
+    ekisaanApi.clearToken();
+    setFarmer({ ...defaultFarmer, isLoggedIn: false });
+    setFarms([]);
+    setFields([]);
+    setSensors([]);
+    setAlerts([]);
+    setActiveFieldId("");
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("ekisaan_farmer");
+      localStorage.removeItem("ekisaan_token");
+      localStorage.removeItem("ekisaan_farms");
+      localStorage.removeItem("ekisaan_fields");
+      localStorage.removeItem("ekisaan_sensors");
+      localStorage.removeItem("ekisaan_alerts");
+      localStorage.removeItem("ekisaan_weather");
+    }
+  }, []);
+
+  const syncDashboardFromBackend = useCallback(async () => {
+    const token = ekisaanApi.getToken();
+    if (!token || token.startsWith("local_session_")) {
+      clearSessionState();
+      return null;
+    }
+    try {
+      const summary = await ekisaanApi.getDashboardSummary();
+      if (!summary) return null;
+
+      if (Array.isArray(summary.fields)) {
+        setFields(summary.fields);
+        if (typeof window !== "undefined") {
+          localStorage.setItem("ekisaan_fields", JSON.stringify(summary.fields));
+        }
+        setActiveFieldId((prev) => {
+          if (prev && summary.fields.some((f) => f.id === prev)) {
+            return prev;
+          }
+          if (
+            summary.active_field_id &&
+            summary.fields.some((f) => f.id === summary.active_field_id)
+          ) {
+            return summary.active_field_id;
+          }
+          return summary.fields[0]?.id || "";
+        });
+      }
+
+      if (Array.isArray(summary.sensors)) {
+        setSensors(summary.sensors);
+        if (typeof window !== "undefined") {
+          localStorage.setItem("ekisaan_sensors", JSON.stringify(summary.sensors));
+        }
+      }
+
+      if (summary.weather) {
+        setWeather((prev) => ({
+          ...prev,
+          ...summary.weather,
+        }));
+        if (typeof window !== "undefined") {
+          localStorage.setItem("ekisaan_weather", JSON.stringify(summary.weather));
+        }
+      }
+
+      return summary;
+    } catch (err) {
+      if (err?.status === 401) {
+        clearSessionState();
+        return null;
+      }
+      console.warn("[AppContext] Backend dashboard sync failed:", err.message);
+      return null;
+    }
+  }, [clearSessionState]);
+
   // Initialize from localStorage safely on client mount
   useEffect(() => {
     if (typeof window !== "undefined") {
       const savedLang = localStorage.getItem("ekisaan_language");
       if (savedLang && ["en", "hi", "kn"].includes(savedLang)) {
         setLanguageState(savedLang);
+      }
+
+      const token = ekisaanApi.getToken();
+      if (!token || token.startsWith("local_session_")) {
+        clearSessionState();
+        return;
       }
 
       const savedFarmer = localStorage.getItem("ekisaan_farmer");
@@ -60,61 +142,41 @@ export function AppProvider({ children }) {
       const savedFields = localStorage.getItem("ekisaan_fields");
       if (savedFields) {
         try {
-          setFields(JSON.parse(savedFields));
-        } catch {}
+          const parsedFields = JSON.parse(savedFields);
+          setFields(parsedFields);
+          if (Array.isArray(parsedFields) && parsedFields.length > 0) {
+            setActiveFieldId((prev) =>
+              parsedFields.some((f) => f.id === prev) ? prev : parsedFields[0].id
+            );
+          }
+        } catch { }
       }
 
       const savedFarms = localStorage.getItem("ekisaan_farms");
       if (savedFarms) {
         try {
           setFarms(JSON.parse(savedFarms));
-        } catch {}
+        } catch { }
       }
 
       const savedSensors = localStorage.getItem("ekisaan_sensors");
       if (savedSensors) {
         try {
           setSensors(JSON.parse(savedSensors));
-        } catch {}
+        } catch { }
       }
 
       const savedAlerts = localStorage.getItem("ekisaan_alerts");
       if (savedAlerts) {
         try {
           setAlerts(JSON.parse(savedAlerts));
-        } catch {}
+        } catch { }
       }
 
-      // Progressive Live Backend Sync (FastAPI on Port 8000)
-      ekisaanApi
-        .getDashboardSummary()
-        .then((summary) => {
-          if (summary) {
-            if (summary.fields && summary.fields.length > 0) {
-              setFields(summary.fields);
-              if (typeof window !== "undefined") {
-                localStorage.setItem("ekisaan_fields", JSON.stringify(summary.fields));
-              }
-            }
-            if (summary.sensors && summary.sensors.length > 0) {
-              setSensors(summary.sensors);
-              if (typeof window !== "undefined") {
-                localStorage.setItem("ekisaan_sensors", JSON.stringify(summary.sensors));
-              }
-            }
-            if (summary.weather) {
-              setWeather((prev) => ({
-                ...prev,
-                ...summary.weather,
-              }));
-            }
-          }
-        })
-        .catch(() => {
-          // Graceful fallback to existing mock/local storage
-        });
+      // Progressive Live Backend Sync (FastAPI on Port 8000) when authenticated
+      syncDashboardFromBackend();
     }
-  }, []);
+  }, [clearSessionState, syncDashboardFromBackend]);
 
   const setLanguage = (lang) => {
     voiceService.stop();
@@ -143,6 +205,7 @@ export function AppProvider({ children }) {
         if (typeof window !== "undefined") {
           localStorage.setItem("ekisaan_farmer", JSON.stringify(authedFarmer));
         }
+        await syncDashboardFromBackend();
         return { success: true, farmer: authedFarmer };
       }
       return { success: false, error: "Failed to authenticate with server." };
@@ -181,6 +244,7 @@ export function AppProvider({ children }) {
         if (typeof window !== "undefined") {
           localStorage.setItem("ekisaan_farmer", JSON.stringify(newFarmer));
         }
+        await syncDashboardFromBackend();
         return { success: true, farmer: newFarmer };
       }
       return { success: false, error: "Registration failed." };
@@ -193,14 +257,8 @@ export function AppProvider({ children }) {
   const logout = async () => {
     try {
       await ekisaanApi.logout();
-    } catch {}
-    ekisaanApi.clearToken();
-    const updated = { ...defaultFarmer, isLoggedIn: false };
-    setFarmer(updated);
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("ekisaan_farmer");
-      localStorage.removeItem("ekisaan_token");
-    }
+    } catch { }
+    clearSessionState();
   };
 
   const addFarm = (newFarm) => {
@@ -216,6 +274,17 @@ export function AppProvider({ children }) {
     });
   };
 
+  const deleteFarm = (farmId) => {
+    const updated = farms.filter((f) => f.id !== farmId);
+    setFarms(updated);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ekisaan_farms", JSON.stringify(updated));
+    }
+    ekisaanApi.deleteFarm(farmId).catch((err) => {
+      console.warn("[AppContext] Backend deleteFarm notice:", err.message);
+    });
+  };
+
   const addField = (newField) => {
     const created = {
       ...newField,
@@ -227,11 +296,55 @@ export function AppProvider({ children }) {
     if (typeof window !== "undefined") {
       localStorage.setItem("ekisaan_fields", JSON.stringify(updated));
     }
-    // Asynchronously persist to FastAPI backend
-    ekisaanApi.createField(created).catch((err) => {
-      console.warn("[AppContext] Backend createField notice:", err.message);
-    });
+    // Asynchronously persist to FastAPI backend and sync geocoded coordinates
+    ekisaanApi
+      .createField(created)
+      .then((saved) => {
+        if (saved && saved.id) {
+          setFields((prev) => {
+            const synced = prev.map((f) =>
+              f.id === created.id
+                ? {
+                    ...f,
+                    latitude: saved.latitude ?? f.latitude,
+                    longitude: saved.longitude ?? f.longitude,
+                    location: saved.location ?? f.location,
+                  }
+                : f
+            );
+            if (typeof window !== "undefined") {
+              localStorage.setItem("ekisaan_fields", JSON.stringify(synced));
+            }
+            return synced;
+          });
+        }
+      })
+      .catch((err) => {
+        console.warn("[AppContext] Backend createField notice:", err.message);
+      });
     return created;
+  };
+
+  const deleteField = (fieldId) => {
+    const updated = fields.filter((f) => f.id !== fieldId);
+    setFields(updated);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ekisaan_fields", JSON.stringify(updated));
+    }
+    if (activeFieldId === fieldId) {
+      const nextId = updated.length > 0 ? updated[0].id : "";
+      setActiveFieldId(nextId);
+    }
+    setSensors((prev) => {
+      const updatedSensors = prev.map((s) => (s.fieldId === fieldId ? { ...s, fieldId: null, fieldName: "Unassigned" } : s));
+      if (typeof window !== "undefined") {
+        localStorage.setItem("ekisaan_sensors", JSON.stringify(updatedSensors));
+      }
+      return updatedSensors;
+    });
+    ekisaanApi.deleteField(fieldId).catch((err) => {
+      console.warn("[AppContext] Backend deleteField notice:", err.message);
+    });
   };
 
   const addSensor = (newSensor) => {
@@ -271,213 +384,269 @@ export function AppProvider({ children }) {
     return created;
   };
 
-  const updateSensorReading = (sensorId, readings) => {
-    setSensors((prev) => {
-      const updated = prev.map((s) => {
-        if (s.id === sensorId) {
-          return {
-            ...s,
-            ...readings,
-            lastUpdated: readings.lastUpdated || "Just now (Manual Input)",
-            status: readings.status || s.status || "Online",
-          };
-        }
-        return s;
+  const deleteSensor = (sensorId) => {
+    const updated = sensors.filter((s) => s.id !== sensorId);
+    setSensors(updated);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ekisaan_sensors", JSON.stringify(updated));
+    }
+    setFields((prev) => {
+      const updatedFields = prev.map((f) => ({
+        ...f,
+        sensors: (f.sensors || []).filter((id) => id !== sensorId),
+      }));
+      if (typeof window !== "undefined") {
+        localStorage.setItem("ekisaan_fields", JSON.stringify(updatedFields));
+      }
+      return updatedFields;
+    });
+    ekisaanApi.deleteSensor(sensorId).catch((err) => {
+      console.warn("[AppContext] Backend deleteSensor notice:", err.message);
+    });
+  };
+
+const updateSensorReading = (sensorId, readings) => {
+  setSensors((prev) => {
+    const updated = prev.map((s) => {
+      if (s.id === sensorId) {
+        return {
+          ...s,
+          ...readings,
+          lastUpdated: readings.lastUpdated || "Just now (Manual Input)",
+          status: readings.status || s.status || "Online",
+        };
+      }
+      return s;
+    });
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ekisaan_sensors", JSON.stringify(updated));
+    }
+    return updated;
+  });
+
+  // Ingest into backend database
+  const targetSensor = sensors.find((s) => s.id === sensorId);
+  const targetFieldId = readings.fieldId || targetSensor?.fieldId || fields[0]?.id;
+  if (targetFieldId && readings.soilMoisture !== undefined) {
+    ekisaanApi
+      .ingestSensorReading({
+        sensorId,
+        fieldId: targetFieldId,
+        soilMoisture: readings.soilMoisture,
+        soilTemperature: readings.soilTemperature,
+        soilHumidity: readings.soilHumidity,
+        status: readings.status,
+      })
+      .catch((err) => {
+        console.warn("[AppContext] Backend reading ingest notice:", err.message);
       });
-      if (typeof window !== "undefined") {
-        localStorage.setItem("ekisaan_sensors", JSON.stringify(updated));
-      }
-      return updated;
-    });
+  }
+};
 
-    // Ingest into backend database
-    const targetSensor = sensors.find((s) => s.id === sensorId);
-    const targetFieldId = readings.fieldId || targetSensor?.fieldId || fields[0]?.id;
-    if (targetFieldId && readings.soilMoisture !== undefined) {
-      ekisaanApi
-        .ingestSensorReading({
-          sensorId,
-          fieldId: targetFieldId,
-          soilMoisture: readings.soilMoisture,
-          soilTemperature: readings.soilTemperature,
-          soilHumidity: readings.soilHumidity,
-          status: readings.status,
-        })
-        .catch((err) => {
-          console.warn("[AppContext] Backend reading ingest notice:", err.message);
-        });
+const addAlert = (newAlert) => {
+  setAlerts((prev) => {
+    const updated = [newAlert, ...prev];
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ekisaan_alerts", JSON.stringify(updated));
     }
-  };
+    return updated;
+  });
+};
 
-  const addAlert = (newAlert) => {
-    setAlerts((prev) => {
-      const updated = [newAlert, ...prev];
-      if (typeof window !== "undefined") {
-        localStorage.setItem("ekisaan_alerts", JSON.stringify(updated));
-      }
-      return updated;
-    });
-  };
-
-  const markAlertAsRead = (alertId) => {
-    setAlerts((prev) => {
-      const updated = prev.map((a) => (a.id === alertId ? { ...a, isRead: true } : a));
-      if (typeof window !== "undefined") {
-        localStorage.setItem("ekisaan_alerts", JSON.stringify(updated));
-      }
-      return updated;
-    });
-  };
-
-  const markAllAlertsAsRead = () => {
-    setAlerts((prev) => {
-      const updated = prev.map((a) => ({ ...a, isRead: true }));
-      if (typeof window !== "undefined") {
-        localStorage.setItem("ekisaan_alerts", JSON.stringify(updated));
-      }
-      return updated;
-    });
-  };
-
-  const speak = (text) => {
-    if (isSpeaking) {
-      voiceService.stop();
-      setIsSpeaking(false);
-      return;
+const markAlertAsRead = (alertId) => {
+  setAlerts((prev) => {
+    const updated = prev.map((a) => (a.id === alertId ? { ...a, isRead: true } : a));
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ekisaan_alerts", JSON.stringify(updated));
     }
-    voiceService.speak(text, language, {
-      onStart: () => setIsSpeaking(true),
-      onEnd: () => setIsSpeaking(false),
-      onError: () => setIsSpeaking(false),
-    });
-  };
+    return updated;
+  });
+};
 
-  const stopVoice = () => {
+const markAllAlertsAsRead = () => {
+  setAlerts((prev) => {
+    const updated = prev.map((a) => ({ ...a, isRead: true }));
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ekisaan_alerts", JSON.stringify(updated));
+    }
+    return updated;
+  });
+};
+
+const speak = (text) => {
+  if (isSpeaking) {
     voiceService.stop();
     setIsSpeaking(false);
-  };
+    return;
+  }
+  voiceService.speak(text, language, {
+    onStart: () => setIsSpeaking(true),
+    onEnd: () => setIsSpeaking(false),
+    onError: () => setIsSpeaking(false),
+  });
+};
 
-  const t = translations[language] || translations.en;
+const stopVoice = () => {
+  voiceService.stop();
+  setIsSpeaking(false);
+};
 
-  const activeField = fields.find((f) => f.id === activeFieldId) || fields[0];
+const t = translations[language] || translations.en;
 
-  const activeFieldSummary = useMemo(
-    () => getFieldMoistureSummary(activeField, sensors),
-    [activeField, sensors]
-  );
+const activeField = fields.find((f) => f.id === activeFieldId) || fields[0];
 
-  const weatherEvaluation = useMemo(
-    () => evaluateWeatherConditions(weather),
-    [weather]
-  );
+// Live weather synchronizer: updates weather specifically for the selected field/area
+useEffect(() => {
+  if (!activeField) return;
 
-  const irrigationAdvice = useMemo(
-    () => computeIrrigationAdvice(activeField, sensors, weather),
-    [activeField, sensors, weather]
-  );
+  const lat = Number(activeField.latitude || 15.4589);
+  const lon = Number(activeField.longitude || 75.0078);
+  const fieldId = activeField.id;
 
-  const dailyRecommendations = useMemo(
-    () =>
-      generateDailyRecommendations(
-        activeField,
-        fields,
-        sensors,
-        weather,
-        irrigationAdvice
-      ),
-    [activeField, fields, sensors, weather, irrigationAdvice]
-  );
+  // Find associated farm for geographic context
+  const matchedFarm = farms.find((f) => f.id === activeField.farmId);
+  const areaName = activeField.name || "Selected Field";
+  const farmLoc = matchedFarm?.location ? `, ${matchedFarm.location}` : "";
 
-  const liveHistory = useMemo(() => {
-    const trend = [...(history.moistureTrend || [])];
-    if (trend.length > 0) {
-      const f1Summary = fields[0]
-        ? getFieldMoistureSummary(fields[0], sensors)
-        : null;
-      const f2Summary = fields[1]
-        ? getFieldMoistureSummary(fields[1], sensors)
-        : null;
-      const lastIdx = trend.length - 1;
-      trend[lastIdx] = {
-        ...trend[lastIdx],
-        field1: f1Summary?.hasValidReading ? f1Summary.moisture : null,
-        field2: f2Summary?.hasValidReading ? f2Summary.moisture : null,
-        rain: Number(weather?.expectedRainfall ?? trend[lastIdx].rain ?? 0),
-      };
-    }
-    return {
-      ...history,
-      moistureTrend: trend,
+  ekisaanApi
+    .getWeatherForecast(lat, lon, fieldId)
+    .then((data) => {
+      if (data) {
+        setWeather((prev) => ({
+          ...prev,
+          ...data,
+          fieldName: areaName,
+          areaLabel: `${areaName}${farmLoc}`,
+          latitude: data.latitude ?? lat,
+          longitude: data.longitude ?? lon,
+        }));
+      }
+    })
+    .catch((err) => {
+      console.warn("[AppContext] Weather update for field area failed:", err);
+    });
+}, [activeFieldId, activeField?.id, activeField?.latitude, activeField?.longitude, farms]);
+
+const activeFieldSummary = useMemo(
+  () => getFieldMoistureSummary(activeField, sensors),
+  [activeField, sensors]
+);
+
+const weatherEvaluation = useMemo(
+  () => evaluateWeatherConditions(weather),
+  [weather]
+);
+
+const irrigationAdvice = useMemo(
+  () => computeIrrigationAdvice(activeField, sensors, weather),
+  [activeField, sensors, weather]
+);
+
+const dailyRecommendations = useMemo(
+  () =>
+    generateDailyRecommendations(
+      activeField,
+      fields,
+      sensors,
+      weather,
+      irrigationAdvice
+    ),
+  [activeField, fields, sensors, weather, irrigationAdvice]
+);
+
+const liveHistory = useMemo(() => {
+  const trend = [...(history.moistureTrend || [])];
+  if (trend.length > 0) {
+    const f1Summary = fields[0]
+      ? getFieldMoistureSummary(fields[0], sensors)
+      : null;
+    const f2Summary = fields[1]
+      ? getFieldMoistureSummary(fields[1], sensors)
+      : null;
+    const lastIdx = trend.length - 1;
+    trend[lastIdx] = {
+      ...trend[lastIdx],
+      field1: f1Summary?.hasValidReading ? f1Summary.moisture : null,
+      field2: f2Summary?.hasValidReading ? f2Summary.moisture : null,
+      rain: Number(weather?.expectedRainfall ?? trend[lastIdx].rain ?? 0),
     };
-  }, [history, fields, sensors, weather]);
+  }
+  return {
+    ...history,
+    moistureTrend: trend,
+  };
+}, [history, fields, sensors, weather]);
 
-  const getIrrigationAdviceForField = (field) =>
-    computeIrrigationAdvice(field, sensors, weather);
+const getIrrigationAdviceForField = (field) =>
+  computeIrrigationAdvice(field, sensors, weather);
 
-  const getFieldSummary = (field) => getFieldMoistureSummary(field, sensors);
+const getFieldSummary = (field) => getFieldMoistureSummary(field, sensors);
 
-  const contextValue = useMemo(
-    () => ({
-      language,
-      setLanguage,
-      t,
-      farmer,
-      updateFarmer,
-      login,
-      register,
-      logout,
-      farms,
-      addFarm,
-      fields,
-      addField,
-      activeFieldId,
-      setActiveFieldId,
-      activeField,
-      activeFieldSummary,
-      sensors,
-      addSensor,
-      updateSensorReading,
-      weather,
-      setWeather,
-      weatherEvaluation,
-      irrigationAdvice,
-      getIrrigationAdviceForField,
-      getFieldSummary,
-      dailyRecommendations,
-      alerts,
-      addAlert,
-      markAlertAsRead,
-      markAllAlertsAsRead,
-      history: liveHistory,
-      speak,
-      stopVoice,
-      isSpeaking,
-      isSidebarCollapsed,
-      setIsSidebarCollapsed,
-      isMobileMenuOpen,
-      setIsMobileMenuOpen,
-    }),
-    [
-      language,
-      t,
-      farmer,
-      farms,
-      fields,
-      activeFieldId,
-      activeField,
-      activeFieldSummary,
-      sensors,
-      weather,
-      weatherEvaluation,
-      irrigationAdvice,
-      dailyRecommendations,
-      alerts,
-      liveHistory,
-      isSpeaking,
-      isSidebarCollapsed,
-      isMobileMenuOpen,
-    ]
-  );
+const contextValue = useMemo(
+  () => ({
+    language,
+    setLanguage,
+    t,
+    farmer,
+    updateFarmer,
+    login,
+    register,
+    logout,
+    farms,
+    addFarm,
+    deleteFarm,
+    fields,
+    addField,
+    deleteField,
+    activeFieldId,
+    setActiveFieldId,
+    activeField,
+    activeFieldSummary,
+    sensors,
+    addSensor,
+    deleteSensor,
+    updateSensorReading,
+    weather,
+    setWeather,
+    weatherEvaluation,
+    irrigationAdvice,
+    getIrrigationAdviceForField,
+    getFieldSummary,
+    dailyRecommendations,
+    alerts,
+    addAlert,
+    markAlertAsRead,
+    markAllAlertsAsRead,
+    history: liveHistory,
+    speak,
+    stopVoice,
+    isSpeaking,
+    isSidebarCollapsed,
+    setIsSidebarCollapsed,
+    isMobileMenuOpen,
+    setIsMobileMenuOpen,
+  }),
+  [
+    language,
+    t,
+    farmer,
+    farms,
+    fields,
+    activeFieldId,
+    activeField,
+    activeFieldSummary,
+    sensors,
+    weather,
+    weatherEvaluation,
+    irrigationAdvice,
+    dailyRecommendations,
+    alerts,
+    liveHistory,
+    isSpeaking,
+    isSidebarCollapsed,
+    isMobileMenuOpen,
+  ]
+);
 
   return (
     <AppContext.Provider value={contextValue}>

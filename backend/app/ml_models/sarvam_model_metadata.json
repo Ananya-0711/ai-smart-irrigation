@@ -1,6 +1,6 @@
 {
   "model_name": "Sarvam-Indic-2B-Agro",
-  "checkpoint_id": "sarvam-agro-ckpt-1794988643",
+  "checkpoint_id": "sarvam-agro-ckpt-1795390786",
   "architecture": "Sarvam-2B Transformer + LoRA Domain Adaptation",
   "domain": "Karnataka & Deccan Semi-Arid Precision Irrigation",
   "training_status": "Fine-Tuning Completed",
@@ -52,7 +52,7 @@
       "accuracy": 97.4
     }
   ],
-  "last_trained_at": "2026-11-18 13:27:23 UTC",
+  "last_trained_at": "2026-11-23 05:09:46 UTC",
   "features_utilized": [
     "7-Day Sensor Moisture Depletion Rate",
     "Root-Zone Temperature Delta",

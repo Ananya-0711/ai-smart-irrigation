@@ -1,25 +1,42 @@
 from typing import Dict, Any, List
 from fastapi import APIRouter, Depends
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models.models import Field, Sensor, SensorReading
+from app.models.models import Field, Sensor, SensorReading, Farmer
 from app.schemas.schemas import DashboardSummaryResponse, WeatherResponse
 from app.services.weather_service import WeatherService
+from app.api.auth import get_current_farmer
+from app.api.deps import get_farmer_farm_ids, get_farmer_field_ids
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard Optimization"])
 
 
 @router.get("/summary", response_model=DashboardSummaryResponse)
-def get_dashboard_summary(db: Session = Depends(get_db)):
+def get_dashboard_summary(
+    current_farmer: Farmer = Depends(get_current_farmer),
+    db: Session = Depends(get_db),
+):
     """
     Optimized single-endpoint dashboard summary:
-    - Fetches all registered fields and their associated sensors.
+    - Fetches all registered fields and their associated sensors scoped to the authenticated farmer.
     - Retrieves ONLY the latest reading for each sensor.
     - Fetches cached regional weather without re-querying external APIs.
     - Prevents multiple waterfall requests on initial dashboard load.
     """
-    fields = db.query(Field).all()
-    sensors = db.query(Sensor).all()
+    farm_ids = get_farmer_farm_ids(db, current_farmer.id)
+    field_ids = get_farmer_field_ids(db, current_farmer.id)
+
+    fields = db.query(Field).filter(Field.farm_id.in_(farm_ids)).all() if farm_ids else []
+    if farm_ids or field_ids:
+        conditions = []
+        if farm_ids:
+            conditions.append(Sensor.farm_id.in_(farm_ids))
+        if field_ids:
+            conditions.append(Sensor.field_id.in_(field_ids))
+        sensors = db.query(Sensor).filter(or_(*conditions)).all()
+    else:
+        sensors = []
 
     # Pre-fetch latest reading for each sensor
     sensor_list: List[Dict[str, Any]] = []

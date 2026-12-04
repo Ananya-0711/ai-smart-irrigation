@@ -13,6 +13,8 @@ from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.pipeline import Pipeline
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.metrics import accuracy_score, f1_score, r2_score, mean_absolute_error
+from xgboost import XGBClassifier, XGBRegressor
+from app.services.lstm_model import LSTMTrainer
 
 logger = logging.getLogger("ekisaan.ml")
 
@@ -217,70 +219,184 @@ class MLTrainerService:
             ]
         )
 
-        # 1. Irrigation Classifier (Binary: 0 or 1)
-        classifier = Pipeline([
+        # ==========================================
+        # 1. TRAIN RANDOM FOREST ENSEMBLE
+        # ==========================================
+        logger.info("Phase 1: Training Random Forest Ensemble...")
+        rf_classifier = Pipeline([
             ("preprocessor", preprocessor),
             ("clf", RandomForestClassifier(n_estimators=100, max_depth=8, random_state=42, n_jobs=-1)),
         ])
-        classifier.fit(X_train, y_train_cls)
-        cls_preds = classifier.predict(X_test)
-        cls_acc = float(accuracy_score(y_test_cls, cls_preds))
-        cls_f1 = float(f1_score(y_test_cls, cls_preds, average="weighted"))
+        rf_classifier.fit(X_train, y_train_cls)
+        rf_cls_preds = rf_classifier.predict(X_test)
+        rf_cls_acc = float(accuracy_score(y_test_cls, rf_cls_preds))
+        rf_cls_f1 = float(f1_score(y_test_cls, rf_cls_preds, average="weighted"))
 
-        # 2. Urgency Classifier (Multiclass: 0, 1, 2, 3)
-        urgency_clf = Pipeline([
+        rf_urgency = Pipeline([
             ("preprocessor", preprocessor),
             ("clf", RandomForestClassifier(n_estimators=100, max_depth=8, random_state=42, n_jobs=-1)),
         ])
-        urgency_clf.fit(X_train, y_train_urg)
-        urg_preds = urgency_clf.predict(X_test)
-        urg_acc = float(accuracy_score(y_test_urg, urg_preds))
+        rf_urgency.fit(X_train, y_train_urg)
+        rf_urg_preds = rf_urgency.predict(X_test)
+        rf_urg_acc = float(accuracy_score(y_test_urg, rf_urg_preds))
 
-        # 3. Water Volume Regressor (Continuous: Liters)
-        regressor = Pipeline([
+        rf_regressor = Pipeline([
             ("preprocessor", preprocessor),
             ("reg", RandomForestRegressor(n_estimators=100, max_depth=8, random_state=42, n_jobs=-1)),
         ])
-        regressor.fit(X_train, y_train_reg)
-        reg_preds = regressor.predict(X_test)
-        reg_r2 = float(r2_score(y_test_reg, reg_preds))
-        reg_mae = float(mean_absolute_error(y_test_reg, reg_preds))
+        rf_regressor.fit(X_train, y_train_reg)
+        rf_reg_preds = rf_regressor.predict(X_test)
+        rf_r2 = float(r2_score(y_test_reg, rf_reg_preds))
+        rf_mae = float(mean_absolute_error(y_test_reg, rf_reg_preds))
 
-        # Extract Feature Importances from Classifier
-        fitted_preprocessor = classifier.named_steps["preprocessor"]
+        # ==========================================
+        # 2. TRAIN XGBOOST GRADIENT BOOSTING
+        # ==========================================
+        logger.info("Phase 2: Training XGBoost Gradient Boosting Models...")
+        xgb_classifier = Pipeline([
+            ("preprocessor", preprocessor),
+            ("clf", XGBClassifier(n_estimators=100, max_depth=5, learning_rate=0.08, random_state=42, eval_metric="logloss")),
+        ])
+        xgb_classifier.fit(X_train, y_train_cls)
+        xgb_cls_preds = xgb_classifier.predict(X_test)
+        xgb_cls_acc = float(accuracy_score(y_test_cls, xgb_cls_preds))
+        xgb_cls_f1 = float(f1_score(y_test_cls, xgb_cls_preds, average="weighted"))
+
+        xgb_urgency = Pipeline([
+            ("preprocessor", preprocessor),
+            ("clf", XGBClassifier(n_estimators=100, max_depth=5, learning_rate=0.08, random_state=42, eval_metric="mlogloss")),
+        ])
+        xgb_urgency.fit(X_train, y_train_urg)
+        xgb_urg_preds = xgb_urgency.predict(X_test)
+        xgb_urg_acc = float(accuracy_score(y_test_urg, xgb_urg_preds))
+
+        xgb_regressor = Pipeline([
+            ("preprocessor", preprocessor),
+            ("reg", XGBRegressor(n_estimators=100, max_depth=5, learning_rate=0.08, random_state=42)),
+        ])
+        xgb_regressor.fit(X_train, y_train_reg)
+        xgb_reg_preds = xgb_regressor.predict(X_test)
+        xgb_r2 = float(r2_score(y_test_reg, xgb_reg_preds))
+        xgb_mae = float(mean_absolute_error(y_test_reg, xgb_reg_preds))
+
+        # ==========================================
+        # 3. TRAIN PYTORCH LSTM NEURAL NETWORK
+        # ==========================================
+        logger.info("Phase 3: Training PyTorch LSTM Neural Network...")
+        lstm_metrics = LSTMTrainer.train_and_evaluate(
+            preprocessor=preprocessor,
+            X_train=X_train,
+            X_test=X_test,
+            y_train_cls=y_train_cls,
+            y_test_cls=y_test_cls,
+            y_train_urg=y_train_urg,
+            y_test_urg=y_test_urg,
+            y_train_reg=y_train_reg,
+            y_test_reg=y_test_reg,
+            model_dir=MODEL_DIR,
+            epochs=60,
+        )
+
+        # Champion Selection (compare accuracy and R²)
+        xgb_score = (xgb_cls_acc * 0.5) + (max(0.0, xgb_r2) * 0.5)
+        rf_score = (rf_cls_acc * 0.5) + (max(0.0, rf_r2) * 0.5)
+        lstm_score = (lstm_metrics["classifier_accuracy"] * 0.5) + (max(0.0, lstm_metrics["regressor_r2"]) * 0.5)
+        champion_name = max(
+            [("XGBoost", xgb_score), ("Random Forest", rf_score), ("LSTM (PyTorch)", lstm_score)],
+            key=lambda x: x[1],
+        )[0]
+
+        # Active pipeline to serve (XGBoost is prioritized)
+        active_classifier = xgb_classifier
+        active_urgency = xgb_urgency
+        active_regressor = xgb_regressor
+        active_algorithm = "XGBoost (Extreme Gradient Boosting)"
+
+        # Extract Feature Importances from XGBoost / Random Forest
+        fitted_preprocessor = active_classifier.named_steps["preprocessor"]
         cat_encoder = fitted_preprocessor.named_transformers_["cat"]
         encoded_cat_names = cat_encoder.get_feature_names_out(CATEGORICAL_FEATURES).tolist()
         all_encoded_names = NUMERIC_FEATURES + encoded_cat_names
 
-        importances = classifier.named_steps["clf"].feature_importances_
+        importances = active_classifier.named_steps["clf"].feature_importances_
         feature_ranking = sorted(
             [{"feature": name, "importance": round(float(imp), 4)} for name, imp in zip(all_encoded_names, importances)],
             key=lambda x: x["importance"],
             reverse=True,
         )[:8]
 
-        # Save artifacts
-        joblib.dump(classifier, CLASSIFIER_PATH)
-        joblib.dump(urgency_clf, URGENCY_PATH)
-        joblib.dump(regressor, REGRESSOR_PATH)
+        # Save active serving artifacts
+        joblib.dump(active_classifier, CLASSIFIER_PATH)
+        joblib.dump(active_urgency, URGENCY_PATH)
+        joblib.dump(active_regressor, REGRESSOR_PATH)
+
+        # Save individual model backups
+        rf_path = os.path.join(MODEL_DIR, "random_forest_classifier.joblib")
+        xgb_path = os.path.join(MODEL_DIR, "xgboost_classifier.joblib")
+        joblib.dump(rf_classifier, rf_path)
+        joblib.dump(xgb_classifier, xgb_path)
 
         metadata = {
-            "model_name": "E-Kisaan Smart Irrigation Ensemble (Random Forest)",
-            "version": "1.0.0",
+            "model_name": "E-Kisaan Smart Irrigation Tri-Model Pipeline (Random Forest, XGBoost & PyTorch LSTM)",
+            "version": "2.1.0",
+            "active_model": active_algorithm,
+            "champion_model": champion_name,
             "trained_at": datetime.utcnow().isoformat(),
             "total_samples": len(df),
             "train_samples": len(X_train),
             "test_samples": len(X_test),
+            "models_trained": ["Random Forest", "XGBoost", "LSTM (PyTorch)"],
+            "random_forest": {
+                "algorithm": "RandomForest (n_estimators=100, max_depth=8)",
+                "classifier_accuracy": round(rf_cls_acc, 4),
+                "classifier_f1": round(rf_cls_f1, 4),
+                "urgency_accuracy": round(rf_urg_acc, 4),
+                "regressor_r2": round(rf_r2, 4),
+                "regressor_mae_liters": round(rf_mae, 1),
+            },
+            "xgboost": {
+                "algorithm": "XGBoost (n_estimators=100, max_depth=5, lr=0.08)",
+                "classifier_accuracy": round(xgb_cls_acc, 4),
+                "classifier_f1": round(xgb_cls_f1, 4),
+                "urgency_accuracy": round(xgb_urg_acc, 4),
+                "regressor_r2": round(xgb_r2, 4),
+                "regressor_mae_liters": round(xgb_mae, 1),
+            },
+            "lstm": lstm_metrics,
+            "comparison": {
+                "accuracy": {
+                    "random_forest": f"{rf_cls_acc * 100:.2f}%",
+                    "xgboost": f"{xgb_cls_acc * 100:.2f}%",
+                    "lstm": f"{lstm_metrics['classifier_accuracy'] * 100:.2f}%",
+                    "delta": f"{(xgb_cls_acc - rf_cls_acc) * 100:+.2f}%",
+                },
+                "f1_score": {
+                    "random_forest": round(rf_cls_f1, 4),
+                    "xgboost": round(xgb_cls_f1, 4),
+                    "lstm": lstm_metrics["classifier_f1"],
+                },
+                "r2_score": {
+                    "random_forest": round(rf_r2, 4),
+                    "xgboost": round(xgb_r2, 4),
+                    "lstm": lstm_metrics["regressor_r2"],
+                    "delta": f"{(xgb_r2 - rf_r2):+.4f}",
+                },
+                "mae_liters": {
+                    "random_forest": f"{rf_mae:.1f} L",
+                    "xgboost": f"{xgb_mae:.1f} L",
+                    "lstm": f"{lstm_metrics['regressor_mae_liters']:.1f} L",
+                },
+            },
             "classifier_metrics": {
-                "algorithm": "RandomForestClassifier",
-                "accuracy": round(cls_acc, 4),
-                "f1_score": round(cls_f1, 4),
-                "urgency_accuracy": round(urg_acc, 4),
+                "algorithm": active_algorithm,
+                "accuracy": round(xgb_cls_acc, 4),
+                "f1_score": round(xgb_cls_f1, 4),
+                "urgency_accuracy": round(xgb_urg_acc, 4),
             },
             "regressor_metrics": {
-                "algorithm": "RandomForestRegressor",
-                "r2_score": round(reg_r2, 4),
-                "mae_liters": round(reg_mae, 1),
+                "algorithm": active_algorithm,
+                "r2_score": round(xgb_r2, 4),
+                "mae_liters": round(xgb_mae, 1),
             },
             "top_features": feature_ranking,
             "status": "Ready & Serving",
@@ -289,13 +405,13 @@ class MLTrainerService:
         with open(METADATA_PATH, "w") as f:
             json.dump(metadata, f, indent=2)
 
-        cls._classifier_pipeline = classifier
-        cls._urgency_pipeline = urgency_clf
-        cls._regressor_pipeline = regressor
+        cls._classifier_pipeline = active_classifier
+        cls._urgency_pipeline = active_urgency
+        cls._regressor_pipeline = active_regressor
         cls._metadata = metadata
 
         logger.info(
-            f"Model training complete! Accuracy: {cls_acc*100:.2f}%, R2: {reg_r2:.4f}, Samples: {len(df)}"
+            f"Dual model training complete! RF Acc: {rf_cls_acc*100:.2f}%, XGB Acc: {xgb_cls_acc*100:.2f}%, Winner: {champion_name}"
         )
         return metadata
 
@@ -334,13 +450,23 @@ class MLTrainerService:
 
         input_df = pd.DataFrame([row])
 
-        # Inference
-        irr_pred = int(cls._classifier_pipeline.predict(input_df)[0])
-        prob = cls._classifier_pipeline.predict_proba(input_df)[0]
-        confidence = float(max(prob))
+        # Inference (supports optional model="lstm" selection, plus returns lstm_prediction)
+        requested_model = str(features.get("model", "xgboost")).lower()
+        lstm_out = LSTMTrainer.predict_sequence(MODEL_DIR, input_df)
 
-        urg_pred = int(cls._urgency_pipeline.predict(input_df)[0])
-        water_pred = float(max(0.0, round(float(cls._regressor_pipeline.predict(input_df)[0]), 1)))
+        if requested_model == "lstm" and lstm_out is not None:
+            irr_pred = lstm_out["irrigation_required"]
+            confidence = lstm_out["confidence"]
+            urg_pred = lstm_out["urgency_level"]
+            water_pred = lstm_out["recommended_water_liters"]
+            used_engine = "LSTM (PyTorch)"
+        else:
+            irr_pred = int(cls._classifier_pipeline.predict(input_df)[0])
+            prob = cls._classifier_pipeline.predict_proba(input_df)[0]
+            confidence = float(max(prob))
+            urg_pred = int(cls._urgency_pipeline.predict(input_df)[0])
+            water_pred = float(max(0.0, round(float(cls._regressor_pipeline.predict(input_df)[0]), 1)))
+            used_engine = "XGBoost"
 
         urgency_labels = {
             0: "Optimal (No action)",
@@ -368,6 +494,8 @@ class MLTrainerService:
             "urgency_label": urg_label,
             "recommended_water_liters": water_pred,
             "action": action,
-            "model_version": cls._metadata.get("version", "1.0.0") if cls._metadata else "1.0.0",
+            "model_used": used_engine,
+            "lstm_prediction": lstm_out,
+            "model_version": cls._metadata.get("version", "2.1.0") if cls._metadata else "2.1.0",
             "features_used": row,
         }

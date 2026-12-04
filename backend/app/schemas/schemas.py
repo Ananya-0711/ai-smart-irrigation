@@ -90,10 +90,11 @@ class FarmResponse(FarmBase):
 # --- FIELD SCHEMAS ---
 class FieldBase(BaseModel):
     name: str
+    location: Optional[str] = ""
     area: float
     area_unit: str = "acres"
-    latitude: float = 15.4589
-    longitude: float = 75.0078
+    latitude: Optional[float] = 15.4589
+    longitude: Optional[float] = 75.0078
     soil_type: str = "Black Cotton Soil (Deep Clay)"
     crop_type: str = "Bt Cotton"
     variety: Optional[str] = ""
@@ -111,6 +112,7 @@ class FieldCreate(FieldBase):
 
 class FieldUpdate(BaseModel):
     name: Optional[str] = None
+    location: Optional[str] = None
     area: Optional[float] = None
     area_unit: Optional[str] = None
     latitude: Optional[float] = None

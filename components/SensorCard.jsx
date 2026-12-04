@@ -12,11 +12,12 @@ import {
   AlertCircle,
   CheckCircle2,
   Sprout,
+  Trash2,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 
 export default function SensorCard({ sensor }) {
-  const { language, speak, stopVoice, isSpeaking } = useApp();
+  const { language, speak, stopVoice, isSpeaking, deleteSensor } = useApp();
 
   const isOffline = sensor.status === "Offline";
   const moisture = Number(sensor.soilMoisture || 0);
@@ -94,13 +95,25 @@ export default function SensorCard({ sensor }) {
     speak(speech);
   };
 
+  const handleDeleteSensor = (e) => {
+    e.stopPropagation();
+    if (typeof window !== "undefined") {
+      const confirmed = window.confirm(
+        `Are you sure you want to remove sensor ${sensor.id} (${sensor.name})? Use this for faulty hardware, decommissioned probes, or unowned nodes.`
+      );
+      if (confirmed) {
+        deleteSensor(sensor.id);
+      }
+    }
+  };
+
   const StatusIcon = status.icon;
 
   return (
     <div
       className={`p-5 rounded-3xl border-2 transition-all flex flex-col justify-between space-y-4 shadow-sm hover:shadow-md bg-white ${status.lightBg}`}
     >
-      {/* Top Header: Sensor ID / Field + Listen Button */}
+      {/* Top Header: Sensor ID / Field + Listen Button + Delete Button */}
       <div className="flex items-center justify-between gap-2 border-b border-slate-200/60 pb-3">
         <div className="flex items-center gap-2">
           <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-black text-xs shrink-0">
@@ -116,19 +129,29 @@ export default function SensorCard({ sensor }) {
           </div>
         </div>
 
-        {/* Small Audio Listen Button */}
-        <button
-          type="button"
-          onClick={handleSpeak}
-          className="p-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 transition-colors shadow-xs"
-          title="Listen to moisture reading"
-        >
-          {isSpeaking ? (
-            <VolumeX className="w-4 h-4 text-rose-600 animate-pulse" />
-          ) : (
-            <Volume2 className="w-4 h-4 text-emerald-800" />
-          )}
-        </button>
+        {/* Action Controls */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleSpeak}
+            className="p-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 transition-colors shadow-xs"
+            title="Listen to moisture reading"
+          >
+            {isSpeaking ? (
+              <VolumeX className="w-4 h-4 text-rose-600 animate-pulse" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-emerald-800" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handleDeleteSensor}
+            className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+            title="Remove faulty or unowned sensor"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Main Moisture Display (Big Bold Number + Status Badge) */}

@@ -1,53 +1,110 @@
 {
-  "model_name": "E-Kisaan Smart Irrigation Ensemble (Random Forest)",
-  "version": "1.0.0",
-  "trained_at": "2026-11-18T11:20:27.287898",
+  "model_name": "E-Kisaan Smart Irrigation Tri-Model Pipeline (Random Forest, XGBoost & PyTorch LSTM)",
+  "version": "2.1.0",
+  "active_model": "XGBoost (Extreme Gradient Boosting)",
+  "champion_model": "Random Forest",
+  "trained_at": "2026-11-27T13:20:24.834370",
   "total_samples": 880,
   "train_samples": 704,
   "test_samples": 176,
+  "models_trained": [
+    "Random Forest",
+    "XGBoost",
+    "LSTM (PyTorch)"
+  ],
+  "random_forest": {
+    "algorithm": "RandomForest (n_estimators=100, max_depth=8)",
+    "classifier_accuracy": 1.0,
+    "classifier_f1": 1.0,
+    "urgency_accuracy": 0.9886,
+    "regressor_r2": 0.7945,
+    "regressor_mae_liters": 1024.3
+  },
+  "xgboost": {
+    "algorithm": "XGBoost (n_estimators=100, max_depth=5, lr=0.08)",
+    "classifier_accuracy": 1.0,
+    "classifier_f1": 1.0,
+    "urgency_accuracy": 0.9886,
+    "regressor_r2": 0.7613,
+    "regressor_mae_liters": 1019.2
+  },
+  "lstm": {
+    "algorithm": "PyTorch LSTM (hidden=64, layers=2, epochs=60)",
+    "classifier_accuracy": 0.9773,
+    "classifier_f1": 0.9773,
+    "urgency_accuracy": 0.9375,
+    "regressor_r2": 0.7883,
+    "regressor_mae_liters": 1166.5,
+    "epochs": 60,
+    "hidden_size": 64
+  },
+  "comparison": {
+    "accuracy": {
+      "random_forest": "100.00%",
+      "xgboost": "100.00%",
+      "lstm": "97.73%",
+      "delta": "+0.00%"
+    },
+    "f1_score": {
+      "random_forest": 1.0,
+      "xgboost": 1.0,
+      "lstm": 0.9773
+    },
+    "r2_score": {
+      "random_forest": 0.7945,
+      "xgboost": 0.7613,
+      "lstm": 0.7883,
+      "delta": "-0.0332"
+    },
+    "mae_liters": {
+      "random_forest": "1024.3 L",
+      "xgboost": "1019.2 L",
+      "lstm": "1166.5 L"
+    }
+  },
   "classifier_metrics": {
-    "algorithm": "RandomForestClassifier",
+    "algorithm": "XGBoost (Extreme Gradient Boosting)",
     "accuracy": 1.0,
     "f1_score": 1.0,
     "urgency_accuracy": 0.9886
   },
   "regressor_metrics": {
-    "algorithm": "RandomForestRegressor",
-    "r2_score": 0.7945,
-    "mae_liters": 1024.3
+    "algorithm": "XGBoost (Extreme Gradient Boosting)",
+    "r2_score": 0.7613,
+    "mae_liters": 1019.2
   },
   "top_features": [
     {
       "feature": "soil_moisture",
-      "importance": 0.3443
-    },
-    {
-      "feature": "moisture_deficit",
-      "importance": 0.2838
-    },
-    {
-      "feature": "soil_humidity",
-      "importance": 0.1987
-    },
-    {
-      "feature": "air_humidity",
-      "importance": 0.0427
-    },
-    {
-      "feature": "air_temperature",
-      "importance": 0.0383
+      "importance": 0.8717
     },
     {
       "feature": "rain_probability",
-      "importance": 0.0326
+      "importance": 0.0673
     },
     {
-      "feature": "month",
-      "importance": 0.0184
+      "feature": "air_humidity",
+      "importance": 0.0295
+    },
+    {
+      "feature": "expected_rainfall",
+      "importance": 0.026
+    },
+    {
+      "feature": "moisture_deficit",
+      "importance": 0.0055
     },
     {
       "feature": "soil_temperature",
-      "importance": 0.0131
+      "importance": 0.0
+    },
+    {
+      "feature": "soil_humidity",
+      "importance": 0.0
+    },
+    {
+      "feature": "air_temperature",
+      "importance": 0.0
     }
   ],
   "status": "Ready & Serving"

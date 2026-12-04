@@ -6,6 +6,7 @@ import Sidebar from "./Sidebar";
 import Header from "./Header";
 import MobileBottomNav from "./MobileBottomNav";
 import { useApp } from "@/context/AppContext";
+import { ekisaanApi } from "@/services/api";
 
 export default function AppShell({ children }) {
   const pathname = usePathname();
@@ -21,26 +22,33 @@ export default function AppShell({ children }) {
   const isAuthOrLandingPage =
     pathname === "/" || pathname === "/login" || pathname === "/register";
 
+  const hasValidSession = Boolean(
+    isMounted &&
+      farmer?.isLoggedIn &&
+      ekisaanApi.getToken() &&
+      !ekisaanApi.getToken().startsWith("local_session_")
+  );
+
   useEffect(() => {
     if (!isMounted) return;
 
-    if (!isAuthOrLandingPage && (!farmer || !farmer.isLoggedIn)) {
+    if (!isAuthOrLandingPage && !hasValidSession) {
       router.push("/");
     } else if (
       isAuthOrLandingPage &&
-      farmer?.isLoggedIn &&
+      hasValidSession &&
       (pathname === "/" || pathname === "/login")
     ) {
       router.push("/dashboard");
     }
-  }, [isMounted, isAuthOrLandingPage, farmer?.isLoggedIn, pathname, router]);
+  }, [isMounted, isAuthOrLandingPage, hasValidSession, pathname, router]);
 
   if (isAuthOrLandingPage) {
     return <div className="min-h-screen ek-canvas">{children}</div>;
   }
 
   // Prevent flash of internal pages when unauthenticated
-  if (isMounted && (!farmer || !farmer.isLoggedIn)) {
+  if (isMounted && !hasValidSession) {
     return <div className="min-h-screen ek-canvas" />;
   }
 

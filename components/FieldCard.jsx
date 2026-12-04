@@ -12,6 +12,7 @@ import {
   VolumeX,
   Compass,
   ArrowRight,
+  Trash2,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 
@@ -19,6 +20,7 @@ export default function FieldCard({ field }) {
   const {
     activeFieldId,
     setActiveFieldId,
+    deleteField,
     sensors,
     language,
     speak,
@@ -50,6 +52,18 @@ export default function FieldCard({ field }) {
     }
 
     speak(speech);
+  };
+
+  const handleDeleteField = (e) => {
+    e.stopPropagation();
+    if (typeof window !== "undefined") {
+      const confirmed = window.confirm(
+        `Are you sure you want to remove field "${field.name}"? Registered sensors will be unassigned.`
+      );
+      if (confirmed) {
+        deleteField(field.id);
+      }
+    }
   };
 
   return (
@@ -91,16 +105,26 @@ export default function FieldCard({ field }) {
             </div>
           </div>
 
-          {/* Voice Speaker */}
-          <button
-            type="button"
-            onClick={handleSpeakField}
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-emerald-800 transition-colors flex items-center gap-1 text-xs font-bold shrink-0"
-            title="Hear field details spoken"
-          >
-            <Volume2 className="w-4 h-4 text-emerald-700" />
-            <span className="hidden sm:inline">Listen</span>
-          </button>
+          {/* Action Buttons: Voice Speaker & Delete */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleSpeakField}
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-emerald-800 transition-colors flex items-center gap-1 text-xs font-bold"
+              title="Hear field details spoken"
+            >
+              <Volume2 className="w-4 h-4 text-emerald-700" />
+              <span className="hidden sm:inline">Listen</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDeleteField}
+              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+              title="Remove field"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Key Metrics Grid */}

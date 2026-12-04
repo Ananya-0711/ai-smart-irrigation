@@ -1,0 +1,137 @@
+[
+  {
+    "id": "tomato_irrigation_freq",
+    "category": "irrigation",
+    "crop": "Tomato",
+    "keywords": ["tomato", "water", "irrigate", "frequency", "often", "how frequently", "ಟೊಮೇಟೊ", "ನೀರು", "ಹಾಯಿಸುವುದು", "ಎಷ್ಟು ಬಾರಿ", "टमाटर", "सिंचाई", "पानी", "कितनी बार"],
+    "fact_en": "Tomato plants need deep, consistent watering every 3 to 4 days during flowering and fruit setting. Avoid overhead wetting to prevent early blight and fungal rot; maintain soil moisture around 50–65%.",
+    "fact_kn": "ಟೊಮೇಟೊ ಬೆಳೆಗೆ ಹೂ ಮತ್ತು ಕಾಯಿ ಕಟ್ಟುವ ಹಂತದಲ್ಲಿ ಪ್ರತಿ 3 ರಿಂದ 4 ದಿನಗಳಿಗೊಮ್ಮೆ ನಿಯಮಿತ ನೀರುಣಿಸಿ. ಎಲೆಗಳ ಮೇಲೆ ನೀರು ಬೀಳದಂತೆ ಬುಡಕ್ಕೆ ಮಾತ್ರ ನೀರು ಕೊಟ್ಟು ತೇವಾಂಶ 50-65% ಇರುವಂತೆ ನೋಡಿಕೊಳ್ಳಿ.",
+    "fact_hi": "टमाटर की फसल में फूल और फल बनते समय हर 3 से 4 दिनों में नियमित सिंचाई करें। पत्तियों पर पानी छिड़कने से बचें ताकि फफूंद रोग न फैले।"
+  },
+  {
+    "id": "yellow_leaves_diagnosis",
+    "category": "crop_care",
+    "crop": "General",
+    "keywords": ["yellow", "leaves", "yellowing", "pale", "ಹಳದಿ", "ಎಲೆಗಳು", "ತಿಳಿದ", "ಹಳದಿಯಾಗುತ್ತಿದೆ", "पीली", "पत्तियां", "पीलापन"],
+    "fact_en": "Yellow leaves typically indicate either nitrogen deficiency (older leaves turning pale yellow starting from tips) or root suffocation caused by waterlogging. Check soil drainage before adding urea or balanced 19:19:19 foliar spray.",
+    "fact_kn": "ಎಲೆಗಳು ಹಳದಿಯಾಗಲು ಮುಖ್ಯ ಕಾರಣ ಸಾರಜನಕ ಕೊರತೆ (ಕೆಳಗಿನ ಹಳೆಯ ಎಲೆಗಳಿಂದ ಹಳದಿಯಾಗುವುದು) ಅಥವಾ ಅತಿಯಾದ ನೀರಿನಿಂದ ಬೇರು ಕೊಳೆಯುವುದು. ನೀರು ನಿಲ್ಲದಂತೆ ಬಸಿದು, 19:19:19 ನೀರಿನಲ್ಲಿ ಕರಗುವ ಗೊಬ್ಬರ ಸಿಂಪಡಿಸಿ.",
+    "fact_hi": "पत्तियों का पीला होना नाइट्रोजन की कमी या खेत में ज्यादा पानी भरने से जड़ घुटने का संकेत है। जल निकासी सुधारें और 19:19:19 खाद का छिड़काव करें।"
+  },
+  {
+    "id": "water_saving_tips",
+    "category": "irrigation",
+    "crop": "General",
+    "keywords": ["save", "saving", "conserve", "efficiency", "less water", "ಉಳಿತಾಯ", "ನೀರು ಉಳಿತಾಯ", "ಕಡಿಮೆ ನೀರು", "बचत", "पानी बचाएं", "पानी की बचत"],
+    "fact_en": "To save up to 40% water, irrigate during cool early mornings or evenings (after 5:00 PM) to minimize evaporation. Using organic straw mulch around crop roots retains moisture for 2 to 3 days longer.",
+    "fact_kn": "ನೀರನ್ನು ಶೇ. 40 ರಷ್ಟು ಉಳಿಸಲು ಬೆಳಗಿನ ಜಾವ ಅಥವಾ ಸಂಜೆ 5 ಗಂಟೆಯ ನಂತರ ನೀರಾವರಿ ಮಾಡಿ. ಗಿಡದ ಬುಡಕ್ಕೆ ಒಣಹುಲ್ಲಿನ ಹೊದಿಕೆ (ಮಲ್ಚಿಂಗ್) ಹಾಕುವುದರಿಂದ ತೇವಾಂಶ ಹೆಚ್ಚು ಕಾಲ ಉಳಿಯುತ್ತದೆ.",
+    "fact_hi": "पानी बचाने के लिए हमेशा सुबह जल्दी या शाम 5 बजे के बाद सिंचाई करें ताकि वाष्पीकरण कम हो। जड़ों के पास पुआल की मल्चिंग करने से नमी 2-3 दिन ज्यादा टिकती है।"
+  },
+  {
+    "id": "cotton_agronomy_essentials",
+    "category": "crop_care",
+    "crop": "Bt Cotton",
+    "keywords": ["cotton", "growing", "consider", "boll", "square", "ಹತ್ತಿ", "ಬೆಳೆಸುವುದು", "ಹತ್ತಿಯ", "कपास", "कपास की खेती"],
+    "fact_en": "When growing Bt Cotton, maintain 90x60 cm plant geometry and avoid water stress during squaring and boll development. Apply split nitrogen and potassium top-dressing to prevent premature boll drop.",
+    "fact_kn": "ಹತ್ತಿ ಬೆಳೆಯಲ್ಲಿ ಹೂ ಮೊಗ್ಗು ಮತ್ತು ಕಾಯಿ ಕಟ್ಟುವ ಹಂತದಲ್ಲಿ ತೇವಾಂಶದ ಕೊರತೆಯಾಗದಂತೆ ಎಚ್ಚರವಹಿಸಿ. 90x60 ಸೆಂ.ಮೀ ಅಂತರ ಕಾಪಾಡಿ, ಕಾಯಿ ಉದುರುವುದನ್ನು ತಡೆಯಲು ಪೊಟ್ಯಾಶ್ ಗೊಬ್ಬರ ಒದಗಿಸಿ.",
+    "fact_hi": "कपास में फूल और टिंडे बनते समय पानी की कमी न होने दें। 90x60 सेमी की दूरी रखें और टिंडों को गिरने से बचाने के लिए पोटाश और यूरिया की संतुलित मात्रा दें।"
+  },
+  {
+    "id": "prevent_over_irrigation",
+    "category": "irrigation",
+    "crop": "General",
+    "keywords": ["over irrigation", "too much water", "over watering", "prevent", "excess", "ಅತಿಯಾದ ನೀರು", "ಹೆಚ್ಚು ನೀರು", "ತಡೆಯುವುದು", "ज्यादा पानी", "अधिक सिंचाई"],
+    "fact_en": "Prevent over-irrigation by monitoring root-zone soil moisture—stop watering once moisture reaches 50–55%. Over-watering causes root hypoxia (suffocation), nutrient leaching, and fungal root wilt.",
+    "fact_kn": "ಮಣ್ಣಿನಲ್ಲಿ ತೇವಾಂಶ ಶೇ. 50-55% ತಲುಪಿದ ತಕ್ಷಣ ನೀರಾವರಿ ನಿಲ್ಲಿಸಿ. ಅತಿಯಾದ ನೀರು ಕೊಡುವುದರಿಂದ ಬೇರುಗಳಿಗೆ ಗಾಳಿ ಸಿಗದೆ ಸಾಯುತ್ತವೆ ಮತ್ತು ಸೊರಗು ರೋಗ ಬರುತ್ತದೆ.",
+    "fact_hi": "अधिक सिंचाई से बचने के लिए मिट्टी की नमी 50-55% होते ही पानी बंद कर दें। ज्यादा पानी से जड़ें सड़ने लगती हैं और पोषक तत्व बह जाते हैं।"
+  },
+  {
+    "id": "heavy_rain_protocol",
+    "category": "weather_management",
+    "crop": "General",
+    "keywords": ["heavy rain", "rain expected", "forecast rain", "storm", "ಮಳೆ ನಿರೀಕ್ಷೆ", "ಭಾರಿ ಮಳೆ", "ಮಳೆ ಬಂದರೆ", "भारी बारिश", "बारिश का अनुमान"],
+    "fact_en": "When heavy rainfall (>15mm) is forecasted, immediately halt scheduled irrigation cycles and clear drainage furrows to prevent water stagnation in crop root zones.",
+    "fact_kn": "ಭಾರಿ ಮಳೆಯಾಗುವ ಮುನ್ಸೂಚನೆ ಇದ್ದಾಗ ನಿಗದಿತ ನೀರಾವರಿಯನ್ನು ತಕ್ಷಣ ಮುಂದೂಡಿ. ಹೊಲದಲ್ಲಿ ನೀರು ನಿಲ್ಲದಂತೆ ಬಸಿಗಾಲುವೆಗಳನ್ನು ಸ್ವಚ್ಛಗೊಳಿಸಿ ಸುಗಮವಾಗಿ ಹರಿದುಹೋಗುವಂತೆ ಮಾಡಿ.",
+    "fact_hi": "भारी बारिश की संभावना होने पर तुरंत सिंचाई रोक दें और खेत से अतिरिक्त पानी निकालने के लिए नालियों को साफ रखें।"
+  },
+  {
+    "id": "understanding_soil_moisture",
+    "category": "irrigation",
+    "crop": "General",
+    "keywords": ["understand", "soil moisture", "reading", "percentage", "sensor value", "ಮಣ್ಣಿನ ತೇವಾಂಶ", "ಓದುವುದು", "ಅರ್ಥ", "ಶೇಕಡಾ", "मिट्टी की नमी", "रीडिंग"],
+    "fact_en": "Soil moisture readings indicate water percentage in the root zone: below 25% is critical dry stress, 35–50% is optimal healthy growth, and above 65% is over-saturated.",
+    "fact_kn": "ಮಣ್ಣಿನ ತೇವಾಂಶ ಶೇ. 25 ಕ್ಕಿಂತ ಕಡಿಮೆ ಇದ್ದರೆ ತೀವ್ರ ನೀರಿನ ಕೊರತೆ, 35-50% ಬೆಳವಣಿಗೆಗೆ ಅತ್ಯುತ್ತಮ, ಮತ್ತು 65% ಕ್ಕಿಂತ ಹೆಚ್ಚಿದ್ದರೆ ಅತಿಯಾದ ನೀರು ಎಂದು ತಿಳಿಯಿರಿ.",
+    "fact_hi": "मिट्टी की नमी 25% से कम होना सूखे का संकेत है, 35-50% फसलों के लिए सबसे अच्छी स्थिति है, और 65% से ज्यादा होना जरूरत से अधिक पानी दर्शाता है।"
+  },
+  {
+    "id": "drip_irrigation_benefits",
+    "category": "irrigation",
+    "crop": "General",
+    "keywords": ["drip", "drip irrigation", "what is drip", "micro irrigation", "ಹನಿ ನೀರಾವರಿ", "ಡ್ರಿಪ್", "ನೀರಾವರಿ ಎಂದರೇನು", "ड्रिप सिंचाई", "ड्रिप क्या है", "टपक सिंचाई"],
+    "fact_en": "Drip irrigation delivers water and dissolved fertilizers directly to the root zone drop-by-drop through emitters, saving up to 50% water while preventing weed growth between crop rows.",
+    "fact_kn": "ಹನಿ ನೀರಾವರಿಯು ಪೈಪುಗಳ ಮೂಲಕ ನೀರು ಮತ್ತು ಗೊಬ್ಬರವನ್ನು ನೇರವಾಗಿ ಗಿಡದ ಬೇರಿಗೆ ಹನಿ-ಹನಿಯಾಗಿ ತಲುಪಿಸುತ್ತದೆ. ಇದು ಶೇ. 50 ರಷ್ಟು ನೀರನ್ನು ಉಳಿಸುತ್ತದೆ ಮತ್ತು ಕಳೆ ಬೆಳೆಯುವುದನ್ನು ತಡೆಯುತ್ತದೆ.",
+    "fact_hi": "ड्रिप सिंचाई में पानी बूंद-बूंद करके सीधे फसल की जड़ों तक पहुंचाया जाता है। इससे 50% तक पानी की बचत होती है और खरपतवार नहीं पनपते।"
+  },
+  {
+    "id": "cotton_pink_bollworm",
+    "category": "pests_diseases",
+    "crop": "Bt Cotton",
+    "keywords": ["pink bollworm", "bollworm", "worm", "larvae", "ಗುಲಾಬಿ ಹುಳು", "ಕಾಯಿಕೊರಕ", "ಹುಳು", "गुलाबी सुंडी", "इल्ली"],
+    "fact_en": "For Pink Bollworm in cotton, install 8-10 pheromone traps per acre for monitoring. Spray 5% Neem Seed Kernel Extract (NSKE) or Profenofos 50% EC @ 2 ml/L during early square formation.",
+    "fact_kn": "ಗುಲಾಬಿ ಕಾಯಿಕೊರಕ ನಿಯಂತ್ರಣಕ್ಕೆ ಎಕರೆಗೆ 8-10 ಲಿಂಗಾಕರ್ಷಕ ಬಲೆ ಅಳವಡಿಸಿ. ಆರಂಭಿಕ ಹಂತದಲ್ಲಿ ಬೇವಿನ ಕಷಾಯ (NSKE) ಅಥವಾ ಪ್ರೊಫೆನೋಫಾಸ್ 2 ಮಿ.ಲೀ/ಲೀಟರ್ ನೀರಿಗೆ ಬೆರೆಸಿ ಸಿಂಪಡಿಸಿ.",
+    "fact_hi": "गुलाबी सुंडी के नियंत्रण के लिए प्रति एकड़ 8-10 फेरोमोन ट्रैप लगाएं। शुरुआती प्रकोप पर 5% नीम का काढ़ा या प्रोफेनोफॉस 2 मिली/लीटर की दर से छिड़कें।"
+  },
+  {
+    "id": "fertilizer_application_precautions",
+    "category": "soil_fertility",
+    "crop": "General",
+    "keywords": ["fertilizer", "precaution", "urea", "dap", "safety", "apply", "ಗೊಬ್ಬರ", "ಯೂರಿಯಾ", "ಮುನ್ನೆಚ್ಚರಿಕೆ", "ಹಾಕುವುದು", "उर्वरक", "खाद", "सावधानी", "यूरिया"],
+    "fact_en": "Always apply nitrogenous fertilizer (Urea) into moist soil, never in bone-dry soil or standing water. Follow urea application with a light irrigation cycle to prevent ammonia volatilization loss.",
+    "fact_kn": "ಯೂರಿಯಾ ಗೊಬ್ಬರವನ್ನು ಯಾವಾಗಲೂ ಮಣ್ಣಿನಲ್ಲಿ ತೇವಾಂಶವಿದ್ದಾಗ ಮಾತ್ರ ಹಾಕಿ, ಒಣ ಮಣ್ಣಿನಲ್ಲಿ ಹಾಕಬೇಡಿ. ಗೊಬ್ಬರ ಹಾಕಿದ ನಂತರ ಲಘು ನೀರಾವರಿ ನೀಡುವುದರಿಂದ ಪೋಷಕಾಂಶ ಆವಿಯಾಗದೆ ಬೇರುಗಳಿಗೆ ಸಿಗುತ್ತದೆ.",
+    "fact_hi": "यूरिया खाद हमेशा हल्की नमी वाली मिट्टी में डालें, सूखी मिट्टी में कभी न डालें। खाद डालने के तुरंत बाद हल्की सिंचाई करें ताकि खाद उड़कर नष्ट न हो।"
+  },
+  {
+    "id": "groundnut_pod_development",
+    "category": "irrigation",
+    "crop": "Groundnut",
+    "keywords": ["groundnut", "peanut", "pod", "pegging", "ಕಡಲೆಕಾಯಿ", "ನೆಲಗಡಲೆ", "ಕಾಯಿ ಕಟ್ಟುವ", "मूंगफली"],
+    "fact_en": "Groundnut requires adequate moisture during the pegging and pod formation stages (50-80 days after sowing). Moisture stress at this stage severely reduces pod filling and shell kernel weight.",
+    "fact_kn": "ಕಡಲೆಕಾಯಿ ಬೆಳೆಯಲ್ಲಿ ಊಡ ಕಟ್ಟುವುದು (pegging) ಮತ್ತು ಕಾಯಿ ಕಟ್ಟುವ ಹಂತದಲ್ಲಿ ಮಣ್ಣಿನಲ್ಲಿ ಸಾಕಷ್ಟು ತೇವಾಂಶವಿರಬೇಕು. ಈ ಹಂತದಲ್ಲಿ ನೀರಿನ ಕೊರತೆಯಾದರೆ ಕಾಯಿಗಳಲ್ಲಿ ಕಾಳು ಸರಿಯಾಗಿ ತುಂಬುವುದಿಲ್ಲ.",
+    "fact_hi": "मूंगफली में सूइयां (pegs) बनते और दाना भरते समय मिट्टी में नमी बहुत जरूरी है। इस समय पानी की कमी होने से दाने छोटे रह जाते हैं।"
+  },
+  {
+    "id": "sugarcane_water_management",
+    "category": "irrigation",
+    "crop": "Sugarcane",
+    "keywords": ["sugarcane", "cane", "ಕಬ್ಬು", "ಕಬ್ಬಿನ", "गन्ना", "गन्ने की सिंचाई"],
+    "fact_en": "Sugarcane has high water requirements during tillering and grand growth stages. Alternate-furrow irrigation or subsurface drip saves up to 35% water while maintaining cane stalk girth and sucrose content.",
+    "fact_kn": "ಕಬ್ಬಿನ ಬೆಳೆಗೆ ತೆನೆ ಒಡೆಯುವ ಮತ್ತು ಕಾಂಡ ಬೆಳೆಯುವ ಹಂತದಲ್ಲಿ ನಿಯಮಿತ ನೀರು ಬೇಕು. ಸಾಲು ಬಿಟ್ಟು ಸಾಲಿಗೆ ನೀರು ಕೊಡುವ ಪದ್ಧತಿ ಅಥವಾ ಡ್ರಿಪ್ ಮೂಲಕ ನೀರುಣಿಸುವುದರಿಂದ ಶೇ. 35 ರಷ್ಟು ನೀರು ಉಳಿಯುತ್ತದೆ.",
+    "fact_hi": "गन्ने में बढ़वार के समय भरपूर पानी चाहिए। ड्रिप या एक नाली छोड़कर सिंचाई करने से 35% पानी की बचत होती है और मिठास भी अच्छी रहती है।"
+  },
+  {
+    "id": "cotton_bollworm_control",
+    "category": "pests_diseases",
+    "crop": "Bt Cotton",
+    "keywords": ["bollworm", "cotton bollworm", "american bollworm", "spotted bollworm", "control", "ಕಾಯಿಕೊರಕ", "ಹತ್ತಿ ಕಾಯಿಕೊರಕ", "नियंत्रण", "सुंडी"],
+    "fact_en": "To control cotton bollworm, monitor fields weekly for larvae and install 5 pheromone traps per acre. Spray Neem Seed Kernel Extract (5% NSKE) early, or use Emamectin Benzoate 5% SG @ 0.4 g/L if infestation exceeds economic threshold.",
+    "fact_kn": "ಹತ್ತಿ ಕಾಯಿಕೊರಕ ನಿಯಂತ್ರಣಕ್ಕೆ ಪ್ರತಿ ಎಕರೆಗೆ 5 ಲಿಂಗಾಕರ್ಷಕ ಬಲೆಗಳನ್ನು ಅಳವಡಿಸಿ. ಕೀಟ ಬಾಧೆ ಆರಂಭದಲ್ಲೇ ಶೇ. 5 ಬೇವಿನ ಬೀಜದ ಕಷಾಯ ಅಥವಾ ಇಮಾಮೆಕ್ಟಿನ್ ಬೆಂಜೋಯೇಟ್ (0.4 ಗ್ರಾಂ/ಲೀಟರ್) ಸಿಂಪಡಿಸಿ.",
+    "fact_hi": "कपास में सुंडी नियंत्रण के लिए प्रति एकड़ 5 फेरोमोन ट्रैप लगाएं। शुरुआती प्रकोप पर 5% नीम का काढ़ा या इमामेक्टिन बेंजोएट (0.4 ग्राम/लीटर) का छिड़काव करें।"
+  },
+  {
+    "id": "soil_water_holding_capacity",
+    "category": "soil_fertility",
+    "crop": "General",
+    "keywords": ["soil type", "water holding", "black cotton", "red loam", "sandy", "retention", "ಮಣ್ಣಿನ ಪ್ರಕಾರ", "ನೀರು ಹಿಡಿದಿಡುವ", "ಕಪ್ಪು ಮಣ್ಣು", "ಕೆಂಪು ಮಣ್ಣು", "मिट्टी", "जल धारण"],
+    "fact_en": "Black cotton clay soil holds water longer (180–220 mm/m) and requires wider irrigation intervals with careful drainage. Red sandy loam drains faster (90–120 mm/m) and needs shorter, more frequent drip cycles.",
+    "fact_kn": "ಕಪ್ಪು ಮಣ್ಣು ಹೆಚ್ಚು ನೀರನ್ನು ಹಿಡಿದಿಟ್ಟುಕೊಳ್ಳುತ್ತದೆ, ಆದ್ದರಿಂದ ಕಡಿಮೆ ಬಾರಿ ನೀರು ಕೊಟ್ಟು ಬಸಿಗಾಲುವೆ ಸರಿಪಡಿಸಬೇಕು. ಕೆಂಪು ಮರಳು ಮಿಶ್ರಿತ ಮಣ್ಣಿನಲ್ಲಿ ನೀರು ಬೇಗ ಇಂಗುವುದರಿಂದ ಅಲ್ಪಾವಧಿಯ ನಿಯಮಿತ ಡ್ರಿಪ್ ನೀರಾವರಿ ಸೂಕ್ತ.",
+    "fact_hi": "काली मिट्टी अधिक समय तक नमी रखती है, इसलिए कम अंतराल में हल्की और जल निकासी के साथ सिंचाई करें। लाल बलुई मिट्टी में पानी जल्दी सूखता है, अतः कम समय के अंतराल पर ड्रिप सिंचाई करें।"
+  },
+  {
+    "id": "drip_irrigation_scheduling",
+    "category": "irrigation",
+    "crop": "General",
+    "keywords": ["drip schedule", "drip scheduling", "duration", "timer", "emitter", "ಹನಿ ನೀರಾವರಿ ವೇಳಾಪಟ್ಟಿ", "ಸಮಯ", "ड्रिप समय", "सिंचाई समय"],
+    "fact_en": "Schedule drip irrigation in the early morning (6–9 AM) or evening (after 5 PM) for 45–90 minutes depending on crop stage and soil moisture. Avoid midday runs to cut evaporation losses and maintain uniform root-zone wetting.",
+    "fact_kn": "ಹನಿ ನೀರಾವರಿಯನ್ನು ಬೆಳಗ್ಗೆ 6-9 ಗಂಟೆ ಅಥವಾ ಸಂಜೆ 5 ಗಂಟೆಯ ನಂತರ 45-90 ನಿಮಿಷಗಳ ಕಾಲ ಚಲಾಯಿಸಿ. ಮಧ್ಯಾಹ್ನದ ಬಿಸಿಲಿನಲ್ಲಿ ನೀರುಣಿಸುವುದನ್ನು ತಪ್ಪಿಸಿದರೆ ಆವಿಯಾಗುವಿಕೆ ಕಡಿಮೆಯಾಗುತ್ತದೆ.",
+    "fact_hi": "ड्रिप सिंचाई सुबह 6-9 बजे या शाम 5 बजे के बाद फसल की अवस्था के अनुसार 45-90 मिनट तक चलाएं। दोपहर में सिंचाई से बचें ताकि वाष्पीकरण से पानी बर्बाद न हो।"
+  }
+]

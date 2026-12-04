@@ -7,8 +7,6 @@ import {
   Thermometer,
   Droplets,
   Wind,
-  Volume2,
-  VolumeX,
   MapPin,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
@@ -19,33 +17,22 @@ export default function WeatherCard({ compact = false }) {
     weatherEvaluation,
     t,
     language,
-    speak,
-    stopVoice,
-    isSpeaking,
     farmer,
+    activeField,
+    farms,
   } = useApp();
 
-  const handleVoiceWeather = () => {
-    if (isSpeaking) {
-      stopVoice();
-      return;
-    }
-
-    const locationLabel = farmer.village
-      ? `${farmer.village}, ${farmer.district}`
-      : weather.location;
-
-    let speech = "";
-    if (language === "kn") {
-      speech = `ಹವಾಮಾನ: ${locationLabel}. ತಾಪಮಾನ ${weather.temperature} ಡಿಗ್ರಿ. ${weatherEvaluation.hasRainAlert ? "ಇಂದು ಮಳೆಯಾಗುವ ಸಾಧ್ಯತೆ ಇದೆ, ನೀರು ಹಾಯಿಸಬೇಡಿ." : "ಹವಾಮಾನ ಸ್ಥಿರವಾಗಿದೆ."}`;
-    } else if (language === "hi") {
-      speech = `मौसम: ${locationLabel}. तापमान ${weather.temperature} डिग्री. ${weatherEvaluation.hasRainAlert ? "आज बारिश की संभावना है, पानी न दें।" : "मौसम साफ है।"}`;
-    } else {
-      speech = `Weather for ${locationLabel}: Temperature is ${weather.temperature} degrees Celsius. ${weatherEvaluation.hasRainAlert ? "Rain is likely today. Hold irrigation." : "Weather is clear."}`;
-    }
-
-    speak(speech);
-  };
+  // Find farm and area details for the currently selected field
+  const activeFarm = farms?.find((f) => f.id === activeField?.farmId);
+  const selectedFieldName = activeField?.name || weather.fieldName || "Selected Field";
+  const resolvedCity =
+    weather.location?.split(",")[0] ||
+    activeFarm?.location?.split(",")[0] ||
+    farmer.district ||
+    "Dharwad";
+  const geoCoords = `${Number(weather.latitude || activeField?.latitude || 15.4589).toFixed(2)}°N, ${Number(
+    weather.longitude || activeField?.longitude || 75.0078
+  ).toFixed(2)}°E`;
 
   const isRain = weather.conditionCode === "RAIN" || weatherEvaluation.hasRainAlert;
   const isCloudy = weather.conditionCode === "CLOUDY";
@@ -63,45 +50,29 @@ export default function WeatherCard({ compact = false }) {
       aria-label="Today's Weather"
       className="bg-white rounded-3xl p-5 sm:p-6 border-2 border-slate-200 shadow-sm space-y-5 h-full flex flex-col justify-between"
     >
-      {/* Top Header: Location + Listen Button */}
+      {/* Top Header: Location Details */}
       <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
             <Sun className="w-5 h-5 text-amber-600" />
           </div>
-          <div>
-            <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-              {farmer.village ? `${farmer.village}, ${farmer.district}` : weather.location?.split(",")[0] || "Dharwad"}
-            </h2>
-            <p className="text-xs text-slate-500 font-bold">
-              {language === "kn" ? "ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ" : language === "hi" ? "मौसम का हाल" : "Today's Weather"}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate">
+                {selectedFieldName}
+              </h2>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
+                {resolvedCity}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 font-bold flex items-center gap-1.5 mt-0.5">
+              <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>{geoCoords}</span>
+              <span className="text-slate-400">•</span>
+              <span>{language === "kn" ? "ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ" : language === "hi" ? "मौसम का हाल" : "Field Weather"}</span>
             </p>
           </div>
         </div>
-
-        {/* Listen Button */}
-        <button
-          type="button"
-          onClick={handleVoiceWeather}
-          className={`px-4 py-2.5 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md active:scale-95 shrink-0 ${
-            isSpeaking
-              ? "bg-rose-600 text-white animate-pulse"
-              : "bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-amber-500/20"
-          }`}
-          title="Click to hear weather spoken aloud"
-        >
-          {isSpeaking ? (
-            <>
-              <VolumeX className="w-5 h-5" />
-              <span>{t.voiceStop}</span>
-            </>
-          ) : (
-            <>
-              <Volume2 className="w-5 h-5" />
-              <span>{language === "kn" ? "ಹವಾಮಾನ ಕೇಳಿ" : language === "hi" ? "मौसम सुनें" : "Listen (Weather)"}</span>
-            </>
-          )}
-        </button>
       </div>
 
       {/* Main Visual Weather Banner (Big Icon + Big Temp + Status) */}

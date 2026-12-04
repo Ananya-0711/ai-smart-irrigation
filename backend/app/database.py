@@ -8,7 +8,13 @@ load_dotenv()
 
 logger = logging.getLogger("ekisaan.db")
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ekisaan.db")
+BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+canonical_sqlite_path = os.path.join(BACKEND_DIR, "ekisaan.db").replace("\\", "/")
+canonical_db_url = f"sqlite:///{canonical_sqlite_path}"
+
+DATABASE_URL = os.getenv("DATABASE_URL", canonical_db_url)
+if not DATABASE_URL or DATABASE_URL == "sqlite:///./ekisaan.db" or DATABASE_URL.startswith("sqlite:///."):
+    DATABASE_URL = canonical_db_url
 
 # If using SQLite, ensure proper connect_args
 connect_args = {}
@@ -23,7 +29,7 @@ try:
     )
 except Exception as e:
     logger.warning(f"Could not connect to {DATABASE_URL}: {e}. Falling back to SQLite.")
-    DATABASE_URL = "sqlite:///./ekisaan.db"
+    DATABASE_URL = canonical_db_url
     engine = create_engine(
         DATABASE_URL,
         connect_args={"check_same_thread": False},

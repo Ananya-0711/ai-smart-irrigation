@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.database import get_db
 from app.services.sarvam_service import SarvamService
+from app.services.translation_service import TranslationService
 
 logger = logging.getLogger("ekisaan.sarvam_api")
 router = APIRouter(prefix="/sarvam", tags=["Sarvam AI Indic Advisor & Model Studio"])
@@ -19,6 +20,20 @@ class AdvisorRequest(BaseModel):
     include_weather: bool = True
 
 
+class TranslationRequest(BaseModel):
+    text: str
+    target_language: str = "kn"  # 'kn', 'hi', 'en'
+    source_language: str = "en"
+
+
+class TranslationResponse(BaseModel):
+    original_text: str
+    translated_text: str
+    target_language: str
+    source_language: str
+    engine: str = "Sarvam-Mayura-v1"
+
+
 @router.get("/status")
 def get_sarvam_model_status():
     """
@@ -29,6 +44,7 @@ def get_sarvam_model_status():
 
 
 @router.post("/advisor")
+@router.post("/advisory")
 def get_sarvam_advisory(
     payload: AdvisorRequest = Body(...),
     db: Session = Depends(get_db),
@@ -45,7 +61,29 @@ def get_sarvam_advisory(
         query=payload.query,
         db=db,
     )
+    if "engine" not in advisory:
+        advisory["engine"] = "Sarvam-105B"
     return advisory
+
+
+@router.post("/translate", response_model=TranslationResponse)
+def translate_dynamic_text(payload: TranslationRequest = Body(...)):
+    """
+    Translates dynamic system alerts, schedules, and weather summaries
+    into authentic Kannada (kn-IN) and Hindi (hi-IN) using Sarvam AI Mayura:v1.
+    """
+    translated = TranslationService.translate_text(
+        text=payload.text,
+        target_lang=payload.target_language,
+        source_lang=payload.source_language
+    )
+    return TranslationResponse(
+        original_text=payload.text,
+        translated_text=translated,
+        target_language=payload.target_language,
+        source_language=payload.source_language,
+        engine="Sarvam-Mayura-v1"
+    )
 
 
 @router.post("/train", status_code=status.HTTP_200_OK)

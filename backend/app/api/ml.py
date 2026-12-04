@@ -2,14 +2,16 @@ from typing import Optional, Dict, Any
 from fastapi import APIRouter, Depends, Query, Response, Body
 from sqlalchemy.orm import Session
 from app.database import get_db
+from app.models.models import Farmer
 from app.services.ml_dataset_service import MLDatasetService
 from app.services.ml_trainer import MLTrainerService
+from app.api.auth import get_current_farmer
 
 router = APIRouter(prefix="/ml", tags=["Machine Learning Dataset & Prediction"])
 
 
 @router.get("/model-info")
-def get_ml_model_info():
+def get_ml_model_info(current_farmer: Farmer = Depends(get_current_farmer)):
     """
     Returns the metadata, status, accuracy, and feature importances
     of the trained Random Forest Smart Irrigation Ensemble.
@@ -18,7 +20,7 @@ def get_ml_model_info():
 
 
 @router.post("/train")
-def train_ml_models():
+def train_ml_models(current_farmer: Farmer = Depends(get_current_farmer)):
     """
     Triggers on-demand training of the Dual Machine Learning Models
     (Irrigation Classifier + Water Volume Regressor).
@@ -32,7 +34,10 @@ def train_ml_models():
 
 
 @router.post("/predict")
-def predict_irrigation(payload: Dict[str, Any] = Body(...)):
+def predict_irrigation(
+    payload: Dict[str, Any] = Body(...),
+    current_farmer: Farmer = Depends(get_current_farmer),
+):
     """
     Runs real-time ML inference using the trained Random Forest pipelines.
     Inputs: soil moisture, soil temperature, air temperature, air humidity,
@@ -46,24 +51,28 @@ def predict_irrigation(payload: Dict[str, Any] = Body(...)):
 @router.get("/dataset")
 def get_ml_dataset(
     limit: int = Query(200, ge=1, le=2000, description="Max training samples to return"),
+    current_farmer: Farmer = Depends(get_current_farmer),
     db: Session = Depends(get_db),
 ):
     """
     Returns structured agricultural training dataset joining sensor telemetry,
-    crop stages, soil types, and weather forecasts with calculated ground truth targets.
+    crop stages, soil types, and weather forecasts with calculated ground truth targets,
+    scoped to the authenticated farmer.
     """
-    return MLDatasetService.get_dataset(db=db, limit=limit)
+    return MLDatasetService.get_dataset(db=db, limit=limit, farmer_id=current_farmer.id)
 
 
 @router.get("/dataset/export")
 def export_ml_dataset_csv(
     limit: int = Query(1000, ge=1, le=5000, description="Max samples to export in CSV"),
+    current_farmer: Farmer = Depends(get_current_farmer),
     db: Session = Depends(get_db),
 ):
     """
-    Directly download training dataset as CSV for pandas / Scikit-learn / XGBoost training.
+    Directly download training dataset as CSV for pandas / Scikit-learn / XGBoost training,
+    scoped to the authenticated farmer.
     """
-    csv_content = MLDatasetService.export_csv(db=db, limit=limit)
+    csv_content = MLDatasetService.export_csv(db=db, limit=limit, farmer_id=current_farmer.id)
     return Response(
         content=csv_content,
         media_type="text/csv",

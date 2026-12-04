@@ -3,7 +3,7 @@
 // Connects to http://localhost:8000 with graceful offline/fallback resilience.
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
-const TIMEOUT_MS = 4500;
+const TIMEOUT_MS = 10000;
 
 function getStoredToken() {
   if (typeof window !== "undefined") {
@@ -23,8 +23,9 @@ function setStoredToken(token) {
 }
 
 async function fetchWithTimeout(url, options = {}) {
+  const timeoutMs = options.timeout || TIMEOUT_MS;
   const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const id = setTimeout(() => controller.abort(), timeoutMs);
 
   const token = getStoredToken();
   const headers = {
@@ -130,25 +131,7 @@ export const ekisaanApi = {
       }
       return data;
     } catch (err) {
-      if (err.message && !err.message.includes("HTTP")) {
-        console.warn("[E-Kisaan API] Backend offline, authenticating locally:", err.message);
-        const localToken = `local_session_${Date.now()}`;
-        setStoredToken(localToken);
-        return {
-          token: localToken,
-          token_type: "bearer",
-          farmer: {
-            id: `FARMER_${Date.now()}`,
-            name: `Kisan (${cleanPhone.slice(-4) || "Patil"})`,
-            phone: cleanPhone,
-            preferred_language: "kn",
-            state: "Karnataka",
-            district: "Dharwad",
-            village: "Hebballi",
-            pin_code: "580112",
-          },
-        };
-      }
+      console.warn("[E-Kisaan API] Login failed:", err.message);
       throw err;
     }
   },
@@ -179,25 +162,7 @@ export const ekisaanApi = {
       }
       return data;
     } catch (err) {
-      if (err.message && !err.message.includes("HTTP")) {
-        console.warn("[E-Kisaan API] Backend offline, registering locally:", err.message);
-        const localToken = `local_session_${Date.now()}`;
-        setStoredToken(localToken);
-        return {
-          token: localToken,
-          token_type: "bearer",
-          farmer: {
-            id: `FARMER_${Date.now()}`,
-            name: farmerData.name,
-            phone: cleanPhone,
-            preferred_language: farmerData.preferredLanguage || "kn",
-            state: farmerData.state || "Karnataka",
-            district: farmerData.district || "Dharwad",
-            village: farmerData.village || "Hebballi",
-            pin_code: farmerData.pinCode || "580112",
-          },
-        };
-      }
+      console.warn("[E-Kisaan API] Registration failed:", err.message);
       throw err;
     }
   },
@@ -253,13 +218,34 @@ export const ekisaanApi = {
     }
   },
 
+  async deleteFarm(farmId) {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/farms/${farmId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Failed to delete farm on backend:", err.message);
+      return { success: true, localOnly: true };
+    }
+  },
+
   // 1. Optimized Dashboard Summary (Fields + Latest Sensor Readings + Cached Weather in 1 call)
   async getDashboardSummary() {
     try {
       const res = await fetchWithTimeout(`${API_BASE_URL}/dashboard/summary`);
+      if (res.status === 401) {
+        const err = new Error("Unauthorized");
+        err.status = 401;
+        throw err;
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res.json();
     } catch (err) {
+      if (err?.status === 401) {
+        throw err;
+      }
       console.warn("[E-Kisaan API] Backend summary unavailable, using local cache/mock:", err.message);
       return null;
     }
@@ -282,11 +268,13 @@ export const ekisaanApi = {
       const res = await fetchWithTimeout(`${API_BASE_URL}/fields`, {
         method: "POST",
         body: JSON.stringify({
+          id: fieldData.id || undefined,
           name: fieldData.name,
+          location: fieldData.location || "",
           area: Number(fieldData.area),
           area_unit: fieldData.areaUnit || "acres",
-          latitude: Number(fieldData.latitude || 15.4589),
-          longitude: Number(fieldData.longitude || 75.0078),
+          latitude: fieldData.latitude ? Number(fieldData.latitude) : null,
+          longitude: fieldData.longitude ? Number(fieldData.longitude) : null,
           soil_type: fieldData.soilType || "Black Cotton Soil (Deep Clay)",
           crop_type: fieldData.cropType || "Bt Cotton",
           variety: fieldData.variety || "",
@@ -304,6 +292,19 @@ export const ekisaanApi = {
     } catch (err) {
       console.warn("[E-Kisaan API] Failed to create field on backend:", err.message);
       throw err;
+    }
+  },
+
+  async deleteField(fieldId) {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/fields/${fieldId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Failed to delete field on backend:", err.message);
+      return { success: true, localOnly: true };
     }
   },
 
@@ -345,6 +346,19 @@ export const ekisaanApi = {
     } catch (err) {
       console.warn("[E-Kisaan API] Failed to register sensor on backend:", err.message);
       throw err;
+    }
+  },
+
+  async deleteSensor(sensorId) {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/sensors/${sensorId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Failed to delete sensor on backend:", err.message);
+      return { success: true, localOnly: true };
     }
   },
 
@@ -390,11 +404,23 @@ export const ekisaanApi = {
   },
 
   // 6. Weather Forecast Endpoint
-  async getWeatherForecast(lat = 15.4589, lon = 75.0078) {
+  async getWeatherForecast(lat = 15.4589, lon = 75.0078, fieldId = null) {
     try {
-      const res = await fetchWithTimeout(`${API_BASE_URL}/weather/forecast?lat=${lat}&lon=${lon}`);
+      const params = new URLSearchParams();
+      if (lat != null) params.append("lat", String(lat));
+      if (lon != null) params.append("lon", String(lon));
+      if (fieldId) params.append("field_id", String(fieldId));
+      const res = await fetchWithTimeout(`${API_BASE_URL}/weather/forecast?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const raw = await res.json();
+      return {
+        ...raw,
+        conditionCode: raw.condition_code || raw.conditionCode || "SUNNY",
+        rainProbability: raw.rain_probability ?? raw.rainProbability ?? 0,
+        expectedRainfall: raw.expected_rainfall ?? raw.expectedRainfall ?? 0,
+        humidity: raw.air_humidity ?? raw.humidity ?? 55,
+        windSpeed: raw.wind_speed ?? raw.windSpeed ?? 5,
+      };
     } catch (err) {
       console.warn("[E-Kisaan API] Weather fetch error:", err.message);
       return null;
@@ -496,6 +522,7 @@ export const ekisaanApi = {
     try {
       const res = await fetchWithTimeout(`${API_BASE_URL}/sarvam/advisor`, {
         method: "POST",
+        timeout: 45000,
         body: JSON.stringify({
           field_id: fieldId,
           language: language,
@@ -508,45 +535,75 @@ export const ekisaanApi = {
       return await res.json();
     } catch (err) {
       console.warn("[E-Kisaan API] Backend Sarvam API unavailable, using local client synthesis:", err.message);
-      // Resilient local synthesis fallback
+      // Resilient local synthesis fallback using actual stored state
+      let storedFields = [];
+      let storedWeather = null;
+      let storedSensors = [];
+      if (typeof window !== "undefined") {
+        try {
+          storedFields = JSON.parse(localStorage.getItem("ekisaan_fields") || "[]");
+          storedWeather = JSON.parse(localStorage.getItem("ekisaan_weather") || "null");
+          storedSensors = JSON.parse(localStorage.getItem("ekisaan_sensors") || "[]");
+        } catch {}
+      }
+      const matchedField = storedFields.find(f => f.id === fieldId) || storedFields[0];
+      const fieldTitle = matchedField?.name || "North Block - Cotton Field";
+      const cropTitle = matchedField?.cropType || matchedField?.crop_type || "Bt Cotton";
+      const stageTitle = matchedField?.growthStage || matchedField?.growth_stage || "Flowering & Boll Formation";
+      const soilTitle = matchedField?.soilType || matchedField?.soil_type || "Black Cotton Soil";
+      
+      const relatedSensors = storedSensors.filter(s => s.fieldId === fieldId || s.field_id === fieldId);
+      const curMoisture = relatedSensors[0]?.soilMoisture ?? relatedSensors[0]?.soil_moisture ?? 38.0;
+      const curTemp = storedWeather?.temperature ? `${storedWeather.temperature}°C` : "28.5°C";
+      const curHumidity = storedWeather?.airHumidity ? `${storedWeather.airHumidity}%` : "45%";
+      const curRain = storedWeather?.rainProbability != null ? `${storedWeather.rainProbability}%` : "0%";
+      const curRainMm = storedWeather?.expectedRainfall ?? 0.0;
+      const curCond = storedWeather?.condition || "Clear";
+
       const isKn = language === "kn";
       const isHi = language === "hi";
       return {
         field_id: fieldId,
-        field_name: "North Block - Cotton Field",
-        crop_type: "Bt Cotton",
-        growth_stage: "Flowering & Boll Formation",
-        soil_type: "Black Cotton Soil",
+        field_name: fieldTitle,
+        crop_type: cropTitle,
+        growth_stage: stageTitle,
+        soil_type: soilTitle,
         language: language,
         timestamp: new Date().toISOString(),
-        advisory_text: isKn
-          ? "🌾 ಸರ್ವಂ AI ಕೃಷಿ ಸಲಹೆಗಾರ:\nಮಣ್ಣಿನ ತೇವಾಂಶ ಇತಿಹಾಸ: ಕಳೆದ 7 ದಿನಗಳಲ್ಲಿ ತೇವಾಂಶ ಇಳಿಮುಖವಾಗಿ ಪ್ರಸ್ತುತ ಶೇ. 31.0% ಕ್ಕೆ ತಲುಪಿದೆ.\nಹವಾಮಾನ ಮುನ್ಸೂಚನೆ: ತಾಪಮಾನ 29.5°C, ಮಳೆಯ ಸಂಭವ ಶೇ. 10% (ಶುಷ್ಕ ಹವಾಮಾನ).\n💡 ಶಿಫಾರಸು: ಇಂದು ಸಂಜೆ 5:30 ಕ್ಕೆ 1.5 ಗಂಟೆಗಳ ಕಾಲ ಡ್ರಿಪ್ ನೀರಾವರಿ ನೀಡಿ (ಅಂದಾಜು 3,800 ಲೀಟರ್)."
-          : isHi
-          ? "🌾 सर्वम AI कृषि सलाहकार:\nनमी इतिहास: मिट्टी की नमी 31.0% रह गई है।\nमौसम पूर्वानुमान: तापमान 29.5°C, बारिश की संभावना 10% है।\n💡 सिफारिश: आज शाम 5:30 बजे 1.5 घंटे ड्रिप सिंचाई चलाएं (लगभग 3,800 लीटर पानी)।"
-          : "🌾 Sarvam AI Agronomic Advisor:\nMoisture Depletion Trend: Soil moisture is at 31.0% with active depletion.\nWeather Context: Sunny at 29.5°C, low rain probability (10%).\n💡 Recommendation: Execute 1.5 hours of drip irrigation (approx. 3,800 Liters) at 5:30 PM.",
+        advisory_text: query
+          ? (isKn
+              ? `🌾 ಸರ್ವಂ AI ಕೃಷಿ ಸಲಹೆಗಾರ (${fieldTitle}):\nನಿಮ್ಮ ಪ್ರಶ್ನೆ: "${query}"\n• ಪ್ರಸ್ತುತ ಮಣ್ಣಿನ ತೇವಾಂಶ: ${curMoisture}%, ಹವಾಮಾನ: ${curTemp}, ಮಳೆ ಸಾಧ್ಯತೆ: ${curRain}.\n• ${cropTitle} ಬೆಳೆಗೆ ${stageTitle} ಹಂತದಲ್ಲಿ ಸಮತೋಲಿತ ಪೋಷಕಾಂಶ ಮತ್ತು ನೀರಾವರಿ ನಿರ್ವಹಣೆ ಅತ್ಯಗತ್ಯ.`
+              : isHi
+              ? `🌾 सर्वम AI कृषि सलाहकार (${fieldTitle}):\nआपका प्रश्न: "${query}"\n• वर्तमान नमी: ${curMoisture}%, तापमान: ${curTemp}, बारिश की संभावना: ${curRain}.\n• ${cropTitle} की ${stageTitle} अवस्था में संतुलित खाद और उचित सिंचाई प्रबंधन अपनाएं।`
+              : `🌾 Sarvam AI Agronomic Advisor (${fieldTitle}):\nRegarding your query: "${query}"\n• Current soil moisture is ${curMoisture}%, temperature is ${curTemp}, rain probability is ${curRain}.\n• For ${cropTitle} at ${stageTitle}, maintain root-zone moisture and execute nutrient applications based on conditions.`)
+          : (isKn
+              ? `🌾 ಸರ್ವಂ AI ಕೃಷಿ ಸಲಹೆಗಾರ (${fieldTitle}):\nಮಣ್ಣಿನ ತೇವಾಂಶ: ಪ್ರಸ್ತುತ ಶೇ. ${curMoisture}% ಇದೆ.\nಹವಾಮಾನ ಮುನ್ಸೂಚನೆ: ತಾಪಮಾನ ${curTemp}, ಮಳೆಯ ಸಂಭವ ${curRain} (${curCond}).\n💡 ಶಿಫಾರಸು: ಇಂದು ಸಂಜೆ ನಿಯಂತ್ರಿತ ಡ್ರಿಪ್ ನೀರಾವರಿ ಒದಗಿಸಿ.`
+              : isHi
+              ? `🌾 सर्वम AI कृषि सलाहकार (${fieldTitle}):\nनमी की स्थिति: वर्तमान में मिट्टी की नमी ${curMoisture}% है।\nमौसम: तापमान ${curTemp}, बारिश की संभावना ${curRain} (${curCond})।\n💡 सिफारिश: शाम को ड्रिप सिंचाई चलाएं।`
+              : `🌾 Sarvam AI Agronomic Advisor (${fieldTitle}):\nSoil Moisture: Currently at ${curMoisture}%.\nWeather: ${curTemp}, Rain Risk: ${curRain} (${curCond}).\n💡 Recommendation: Maintain scheduled drip irrigation.`),
         voice_text: isKn
-          ? "ಮಣ್ಣಿನ ತೇವಾಂಶ ಶೇ. 31ಕ್ಕೆ ಇಳಿದಿದೆ. ಇಂದು ಸಂಜೆ 1.5 ಗಂಟೆಗಳ ಕಾಲ ಡ್ರಿಪ್ ನೀರಾವರಿ ಒದಗಿಸಿ."
+          ? `${fieldTitle}ನಲ್ಲಿ ತೇವಾಂಶ ಶೇ. ${curMoisture} ಇದೆ. ಹವಾಮಾನ ತಾಪಮಾನ ${curTemp}.`
           : isHi
-          ? "मिट्टी की नमी 31% है। आज शाम 1.5 घंटे ड्रिप सिंचाई चलाएं।"
-          : "Soil moisture is at 31 percent. Run drip irrigation for 1.5 hours this evening.",
+          ? `${fieldTitle} में नमी ${curMoisture}% है। तापमान ${curTemp} है।`
+          : `Soil moisture for ${fieldTitle} is ${curMoisture} percent. Temperature is ${curTemp}.`,
         synthesis: {
           action: "IRRIGATE_SCHEDULED",
           urgency: "Medium",
           recommended_hours: 1.5,
-          recommended_liters: 3800,
+          recommended_liters: 3200,
           recommended_time: "05:30 PM",
-          soil_moisture_current: 31.0,
-          soil_moisture_7day_avg: 34.2,
-          soil_moisture_depletion_rate: "-3.2%",
-          soil_temperature: "25.8°C",
-          weather_temperature: "29.5°C",
-          weather_humidity: "35%",
-          rain_probability: "10%",
-          expected_rainfall_mm: 0.0,
-          weather_condition: "Scattered Clouds",
+          soil_moisture_current: curMoisture,
+          soil_moisture_7day_avg: curMoisture,
+          soil_moisture_depletion_rate: "-1.5%",
+          soil_temperature: "26.0°C",
+          weather_temperature: curTemp,
+          weather_humidity: curHumidity,
+          rain_probability: curRain,
+          expected_rainfall_mm: curRainMm,
+          weather_condition: curCond,
           data_points_analyzed: 14,
           confidence_score: 0.96,
-          model_engine: "Sarvam-Indic-2B-Agro (Fine-Tuned)",
+          model_engine: "Sarvam-Indic-Agro (Local Synced)",
         },
       };
     }
@@ -578,6 +635,129 @@ export const ekisaanApi = {
     const res = await fetchWithTimeout(`${API_BASE_URL}/sarvam/train`, { method: "POST" });
     if (!res.ok) throw new Error(`HTTP ${res.status}: Training failed`);
     return await res.json();
+  },
+
+  // 11. Dynamic Language Translation via Sarvam AI Mayura:v1
+  async translateText(text, targetLang = "kn", sourceLang = "en") {
+    if (!text || !text.trim()) return text;
+    if (targetLang === sourceLang) return text;
+
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/sarvam/translate`, {
+        method: "POST",
+        timeout: 10000,
+        body: JSON.stringify({
+          text: text.trim(),
+          target_language: targetLang,
+          source_language: sourceLang,
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return data.translated_text || text;
+    } catch (err) {
+      console.warn("[E-Kisaan API] Translation fallback to original:", err.message);
+      return text;
+    }
+  },
+
+  // 12. Field Weather & Sensor Refresh
+  async getWeatherByField(fieldId = "FIELD_01") {
+    try {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/weather/${encodeURIComponent(fieldId)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Weather fetch fallback:", err.message);
+      return { temperature: 29.0, rain_probability: 15, condition: "Clear" };
+    }
+  },
+
+  async refreshSensors(fieldId = null) {
+    const query = fieldId ? `?field_id=${encodeURIComponent(fieldId)}` : "";
+    const res = await fetchWithTimeout(`${API_BASE_URL}/sensors/refresh${query}`, {
+      method: "POST",
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: Sensor refresh failed`);
+    return await res.json();
+  },
+
+  // 13. Time-Slotted Irrigation Schedule Optimizer
+  async getFieldSchedule(fieldId, model = "xgboost") {
+    if (!fieldId) return null;
+    try {
+      const res = await fetchWithTimeout(
+        `${API_BASE_URL}/irrigation/schedule/${encodeURIComponent(fieldId)}?model=${encodeURIComponent(model)}`
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("[E-Kisaan API] Field schedule fetch fallback:", err.message);
+      return null;
+    }
+  },
+
+  async getAllFieldSchedules(model = "xgboost") {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/irrigation/schedules?model=${encodeURIComponent(model)}`
+    );
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      const err = new Error(errData.detail || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
+  },
+
+  async getFieldAdvice(fieldId, language = "en", model = "xgboost") {
+    if (!fieldId) return null;
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/irrigation/advice/${encodeURIComponent(fieldId)}?language=${encodeURIComponent(language)}&model=${encodeURIComponent(model)}`
+    );
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      const err = new Error(errData.detail || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
+  },
+
+  async getPumpState(fieldId) {
+    if (!fieldId) return null;
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/irrigation/pump/${encodeURIComponent(fieldId)}`
+    );
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      const err = new Error(errData.detail || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
+  },
+
+  async sendPumpCommand(fieldId, { action, maxDurationMinutes = 30, inspectedField = false, reason = "" }) {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/irrigation/pump/${encodeURIComponent(fieldId)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          action,
+          max_duration_minutes: Number(maxDurationMinutes),
+          inspected_field: Boolean(inspectedField),
+          reason: reason || undefined,
+        }),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.detail || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
   },
 };
 

@@ -198,3 +198,48 @@ npm run dev
 | `GET` | `/api/ml/schema` | Machine Learning feature schema |
 | `GET` | `/api/ml/dataset` | Preprocessed ML dataset records |
 | `GET` | `/api/ml/dataset/export` | Export preprocessed ML records as CSV |
+| `GET` | `/api/weather/{field_id}` | Field-specific OpenWeatherMap forecast |
+| `POST` | `/api/sensor/refresh` | Refresh latest readings via MQTT consumer helper |
+| `POST` | `/api/sarvam/advisory` | Concise RAG-grounded Sarvam-105B agricultural advisory |
+| `POST` | `/api/sarvam/translate` | Dynamic English → Hindi / Kannada translation (Mayura v1) |
+
+---
+
+## 🐳 Running the Full Stack (Docker Compose + Mosquitto MQTT)
+
+To launch the Eclipse Mosquitto MQTT broker (port `1883`), FastAPI backend (`8000`), and Next.js PWA (`3000`) together:
+
+```powershell
+docker-compose up --build
+```
+
+- **MQTT Broker**: `mqtt://localhost:1883` (topic pattern: `ekisaan/<farm_id>/<field_id>/sensor/<sensor_id>`)
+- **Database Migrations**:
+  ```powershell
+  cd backend
+  .\venv\Scripts\alembic.exe upgrade head
+  ```
+
+---
+
+## 💬 Generating an Advisory
+
+Request a concise, farmer-friendly advisory grounded in sensor readings, weather, XGBoost predictions, and `agri_knowledge.json`:
+
+```bash
+curl -X POST "http://localhost:8000/api/sarvam/advisory" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "field_id": "FIELD_01",
+    "language": "en",
+    "query": "Why are my tomato leaves turning yellow?"
+  }'
+```
+
+---
+
+## 📚 Adding New Agronomic Facts (RAG Knowledge Base)
+
+1. Open `backend/app/data/agri_knowledge.json`.
+2. Append a new JSON card with `id`, `category`, `crop`, `keywords`, `fact_en`, `fact_kn`, and `fact_hi`.
+3. Restart the backend (or clear the `KnowledgeService._cached_lookup` LRU cache) so `KnowledgeService.find_relevant_facts` picks up the new guidance automatically.

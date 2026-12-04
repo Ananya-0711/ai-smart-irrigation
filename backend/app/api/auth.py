@@ -163,13 +163,12 @@ def register_farmer(farmer_in: FarmerCreate, db: Session = Depends(get_db)):
             detail="Please provide a valid 10-digit mobile number.",
         )
 
-    # Validate OTP if provided
-    if farmer_in.otp:
-        if not verify_otp_helper(db, clean_phone, farmer_in.otp.strip(), "register"):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired OTP verification code.",
-            )
+    # Validate OTP (required to prevent unauthenticated account takeover)
+    if not farmer_in.otp or not verify_otp_helper(db, clean_phone, farmer_in.otp.strip(), "register"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired OTP verification code.",
+        )
 
     time_ms = int(time.time() * 1000)
     existing = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
@@ -260,13 +259,12 @@ def login_farmer(login_in: FarmerLogin, db: Session = Depends(get_db)):
             detail="Please provide a valid 10-digit mobile number.",
         )
 
-    # Verify OTP if provided
-    if login_in.otp:
-        if not verify_otp_helper(db, clean_phone, login_in.otp.strip(), "login"):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired OTP. Please use the demo code provided or 1234.",
-            )
+    # Verify OTP (required to prevent unauthenticated account takeover)
+    if not login_in.otp or not verify_otp_helper(db, clean_phone, login_in.otp.strip(), "login"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired OTP. Please use the demo code provided or 1234.",
+        )
 
     time_ms = int(time.time() * 1000)
     farmer = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
@@ -354,8 +352,17 @@ def logout_farmer(
 
 
 @router.get("/profile/{phone}", response_model=FarmerResponse)
-def get_farmer_profile(phone: str, db: Session = Depends(get_db)):
+def get_farmer_profile(
+    phone: str,
+    current_farmer: Farmer = Depends(get_current_farmer),
+    db: Session = Depends(get_db),
+):
     clean_phone = clean_phone_number(phone)
+    if clean_phone != current_farmer.phone:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to view another farmer's profile.",
+        )
     farmer = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
     if not farmer:
         raise HTTPException(status_code=404, detail="Farmer not found.")

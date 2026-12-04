@@ -26,10 +26,9 @@ export default function FieldsPage() {
 
   const [formData, setFormData] = useState({
     name: "",
+    location: farmer.village ? `${farmer.village}, ${farmer.district}` : "",
     area: "",
     areaUnit: "acres",
-    latitude: "15.4589",
-    longitude: "75.0078",
     soilType: "Black Cotton Soil (Deep Clay)",
     cropType: "Bt Cotton",
     variety: "",
@@ -94,6 +93,11 @@ export default function FieldsPage() {
       return;
     }
 
+    if (!formData.location.trim()) {
+      setErrorMsg("Please enter the field location (village, town, or district).");
+      return;
+    }
+
     if (!formData.area || Number(formData.area) <= 0) {
       setErrorMsg("Please enter a valid field area greater than 0.");
       return;
@@ -102,6 +106,7 @@ export default function FieldsPage() {
     const created = addField({
       ...formData,
       name: formData.name.trim(),
+      location: formData.location.trim(),
       area: Number(formData.area),
     });
 
@@ -109,6 +114,7 @@ export default function FieldsPage() {
     setIsModalOpen(false);
     setFormData({
       name: "",
+      location: farmer.village ? `${farmer.village}, ${farmer.district}` : "",
       area: "",
       areaUnit: "acres",
       soilType: "Black Cotton Soil (Deep Clay)",
@@ -303,36 +309,26 @@ export default function FieldsPage() {
                 </div>
               </div>
 
-              {/* Coordinates (Latitude & Longitude for Weather API) */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider">
-                    Latitude (°N)
-                  </label>
+              {/* Location (Mandatory - automatically resolved for Weather API) */}
+              <div className="space-y-1">
+                <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider">
+                  Field Location (Village / Town / District) <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <MapPin className="w-4 h-4 text-emerald-600 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
-                    type="number"
-                    step="0.0001"
-                    name="latitude"
-                    value={formData.latitude}
+                    type="text"
+                    name="location"
+                    value={formData.location}
                     onChange={handleInputChange}
-                    placeholder="15.4589"
-                    className="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100 text-sm font-semibold text-slate-900 outline-none"
+                    placeholder="e.g. Hebballi, Dharwad"
+                    className="w-full pl-10 pr-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100 text-sm font-semibold text-slate-900 outline-none"
+                    required
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider">
-                    Longitude (°E)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.0001"
-                    name="longitude"
-                    value={formData.longitude}
-                    onChange={handleInputChange}
-                    placeholder="75.0078"
-                    className="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100 text-sm font-semibold text-slate-900 outline-none"
-                  />
-                </div>
+                <p className="text-[11px] text-slate-500">
+                  Used automatically to fetch accurate local weather forecasts for this field.
+                </p>
               </div>
 
               {/* Soil Type */}

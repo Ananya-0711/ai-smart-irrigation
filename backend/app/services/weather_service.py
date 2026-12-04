@@ -1,8 +1,7 @@
 import os
 import json
 import logging
-import urllib.request
-import urllib.error
+import requests
 from datetime import datetime, timedelta
 from typing import Dict, Tuple, Optional
 from sqlalchemy.orm import Session
@@ -18,6 +17,58 @@ CACHE_TTL_MINUTES = int(os.getenv("WEATHER_CACHE_TTL_MINUTES", "30"))
 
 
 class WeatherService:
+    @staticmethod
+    def geocode_location(location: str) -> Tuple[float, float]:
+        """
+        Resolves a human-readable village/city/district name to (latitude, longitude)
+        using OpenWeatherMap Geocoding API. Falls back to Dharwad (15.4589, 75.0078) if unavailable.
+        """
+        default_coords = (15.4589, 75.0078)
+        if not location or not location.strip():
+            return default_coords
+        api_key = WeatherService.get_api_key()
+        if not api_key:
+            return default_coords
+        try:
+            resp = requests.get(
+                "https://api.openweathermap.org/geo/1.0/direct",
+                params={"q": location.strip(), "limit": 1, "appid": api_key},
+                headers={"User-Agent": "EKisaanSmartIrrigation/1.0"},
+                timeout=4,
+            )
+            if resp.status_code == 200:
+                results = resp.json()
+                if results and isinstance(results, list):
+                    lat = float(results[0].get("lat", default_coords[0]))
+                    lon = float(results[0].get("lon", default_coords[1]))
+                    return (round(lat, 4), round(lon, 4))
+        except Exception as exc:
+            logger.info(f"Geocoding fallback for '{location}': {exc}")
+        return default_coords
+
+    @staticmethod
+    def get_api_key() -> str:
+        key = os.getenv("OPENWEATHER_API_KEY", "").strip()
+        if key:
+            return key
+        candidates = [
+            os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), ".env"),
+            os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), ".env"),
+            os.path.join(os.getcwd(), ".env"),
+            os.path.join(os.getcwd(), "backend", ".env"),
+        ]
+        for c in candidates:
+            if os.path.exists(c):
+                try:
+                    with open(c, "r", encoding="utf-8") as f:
+                        for line in f:
+                            line = line.strip()
+                            if line.startswith("OPENWEATHER_API_KEY=") and not line.startswith("#"):
+                                return line.split("=", 1)[1].strip()
+                except Exception:
+                    pass
+        return ""
+
     @staticmethod
     def get_weather(lat: float, lon: float, db: Optional[Session] = None) -> WeatherResponse:
         """
@@ -41,7 +92,7 @@ class WeatherService:
                 return WeatherResponse(**res_dict)
 
         # Attempt to fetch from OpenWeatherMap
-        api_key = os.getenv("OPENWEATHER_API_KEY", "").strip()
+        api_key = WeatherService.get_api_key()
         weather_res = None
 
         if api_key:
@@ -90,14 +141,14 @@ class WeatherService:
             f"lat={lat}&lon={lon}&appid={api_key}&units=metric"
         )
         try:
-            req_curr = urllib.request.Request(
+            resp = requests.get(
                 curr_url,
-                headers={"User-Agent": "EKisaanSmartIrrigation/1.0"}
+                headers={"User-Agent": "EKisaanSmartIrrigation/1.0"},
+                timeout=5,
             )
-            with urllib.request.urlopen(req_curr, timeout=5) as resp:
-                if resp.status != 200:
-                    return None
-                data = json.loads(resp.read().decode("utf-8"))
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
 
             main = data.get("main", {})
             weather_desc = data.get("weather", [{}])[0]
@@ -115,22 +166,22 @@ class WeatherService:
             rain_prob = 10.0
             expected_rain = round(float(curr_rain.get("1h", 0.0) or curr_rain.get("3h", 0.0)), 2)
             try:
-                req_fc = urllib.request.Request(
+                fc_resp = requests.get(
                     forecast_url,
-                    headers={"User-Agent": "EKisaanSmartIrrigation/1.0"}
+                    headers={"User-Agent": "EKisaanSmartIrrigation/1.0"},
+                    timeout=4,
                 )
-                with urllib.request.urlopen(req_fc, timeout=4) as fc_resp:
-                    if fc_resp.status == 200:
-                        fc_data = json.loads(fc_resp.read().decode("utf-8"))
-                        next_24h = fc_data.get("list", [])[:8]
-                        if next_24h:
-                            pops = [item.get("pop", 0) for item in next_24h]
-                            rain_prob = round(float(max(pops)) * 100, 1)
-                            expected_rain = round(sum(
-                                float(item.get("rain", {}).get("3h", 0))
-                                for item in next_24h
-                                if isinstance(item.get("rain"), dict)
-                            ), 2)
+                if fc_resp.status_code == 200:
+                    fc_data = fc_resp.json()
+                    next_24h = fc_data.get("list", [])[:8]
+                    if next_24h:
+                        pops = [item.get("pop", 0) for item in next_24h]
+                        rain_prob = round(float(max(pops)) * 100, 1)
+                        expected_rain = round(sum(
+                            float(item.get("rain", {}).get("3h", 0))
+                            for item in next_24h
+                            if isinstance(item.get("rain"), dict)
+                        ), 2)
             except Exception as fc_err:
                 logger.info(f"Forecast enrichment notice: {fc_err}. Using current precipitation index.")
 
@@ -166,10 +217,10 @@ class WeatherService:
                 last_updated="Just now (Live OpenWeatherMap)",
                 is_cached=False,
             )
-        except urllib.error.HTTPError as e:
-            logger.warning(f"OpenWeatherMap API returned HTTP {e.code}: {e.reason}")
-        except Exception as e:
+        except requests.RequestException as e:
             logger.warning(f"OpenWeatherMap request failed: {e}")
+        except Exception as e:
+            logger.warning(f"OpenWeatherMap unexpected error: {e}")
 
         return None
 

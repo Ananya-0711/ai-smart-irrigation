@@ -53,6 +53,7 @@ class Field(Base):
     id = Column(String(64), primary_key=True, index=True)
     farm_id = Column(String(64), ForeignKey("farms.id"), nullable=True)
     name = Column(String(128), nullable=False)
+    location = Column(String(255), default="")
     latitude = Column(Float, default=15.4589)
     longitude = Column(Float, default=75.0078)
     area = Column(Float, nullable=False)
@@ -160,5 +161,22 @@ class AuthSession(Base):
     expires_at = Column(DateTime, nullable=False)
 
     farmer = relationship("Farmer")
+
+
+class PumpCommandLog(Base):
+    __tablename__ = "pump_command_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    field_id = Column(String(64), ForeignKey("fields.id"), nullable=False, index=True)
+    farmer_id = Column(String(64), ForeignKey("farmers.id"), nullable=False, index=True)
+    action = Column(String(16), nullable=False)  # ON | OFF
+    mode = Column(String(20), default="MANUAL")  # MANUAL | AUTOMATIC
+    max_duration_minutes = Column(Integer, default=30)
+    status = Column(String(24), nullable=False)  # PENDING | ACKNOWLEDGED | FAILED
+    acknowledged = Column(Boolean, default=False)
+    reason = Column(Text, default="")
+    initiated_by = Column(String(128), default="")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    acknowledged_at = Column(DateTime, nullable=True)
 
 

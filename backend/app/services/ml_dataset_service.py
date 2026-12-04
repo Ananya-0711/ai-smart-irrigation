@@ -1,9 +1,9 @@
 import csv
 import io
 from datetime import datetime, timedelta
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
-from app.models.models import Field, SensorReading, WeatherRecord, Sensor
+from app.models.models import Field, SensorReading, WeatherRecord, Sensor, Farm
 
 
 class MLDatasetService:
@@ -35,18 +35,32 @@ class MLDatasetService:
     ]
 
     @staticmethod
-    def get_dataset(db: Session, limit: int = 500) -> Dict[str, Any]:
+    def get_dataset(db: Session, limit: int = 500, farmer_id: Optional[str] = None) -> Dict[str, Any]:
         """
         Builds a structured ML training dataset by joining Field metadata,
         Sensor telemetry, and localized Weather records with calculated ground truth.
+        When `farmer_id` is provided, scopes strictly to that farmer's fields and readings.
         """
-        fields = {f.id: f for f in db.query(Field).all()}
-        readings = (
-            db.query(SensorReading)
-            .order_by(SensorReading.timestamp.desc())
-            .limit(limit)
-            .all()
-        )
+        if farmer_id:
+            farm_ids = [f[0] for f in db.query(Farm.id).filter(Farm.farmer_id == farmer_id).all()]
+            field_objs = db.query(Field).filter(Field.farm_id.in_(farm_ids)).all() if farm_ids else []
+            fields = {f.id: f for f in field_objs}
+            field_ids = list(fields.keys())
+            readings = (
+                db.query(SensorReading)
+                .filter(SensorReading.field_id.in_(field_ids))
+                .order_by(SensorReading.timestamp.desc())
+                .limit(limit)
+                .all()
+            ) if field_ids else []
+        else:
+            fields = {f.id: f for f in db.query(Field).all()}
+            readings = (
+                db.query(SensorReading)
+                .order_by(SensorReading.timestamp.desc())
+                .limit(limit)
+                .all()
+            )
 
         # Get latest weather for Dharwad or fallback
         latest_weather = db.query(WeatherRecord).order_by(WeatherRecord.recorded_at.desc()).first()
@@ -129,11 +143,11 @@ class MLDatasetService:
         }
 
     @staticmethod
-    def export_csv(db: Session, limit: int = 1000) -> str:
+    def export_csv(db: Session, limit: int = 1000, farmer_id: Optional[str] = None) -> str:
         """
         Exports the dataset directly as a clean CSV string for pandas / scikit-learn training.
         """
-        dataset = MLDatasetService.get_dataset(db, limit=limit)
+        dataset = MLDatasetService.get_dataset(db, limit=limit, farmer_id=farmer_id)
         records = dataset["records"]
 
         output = io.StringIO()

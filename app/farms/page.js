@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   Tractor,
@@ -13,15 +13,42 @@ import {
   Sparkles,
   ArrowRight,
   ShieldCheck,
+  Trash2,
+  Sun,
+  CloudRain,
+  RefreshCw,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
+import { ekisaanApi } from "@/services/api";
 
 export default function FarmsPage() {
-  const { farms, addFarm, fields, farmer } = useApp();
+  const { farms, addFarm, deleteFarm, fields, farmer, activeFieldId } = useApp();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [weatherBadge, setWeatherBadge] = useState(null);
+  const [refreshingSensors, setRefreshingSensors] = useState(false);
+
+  useEffect(() => {
+    const targetField = activeFieldId || fields?.[0]?.id || "FIELD_01";
+    ekisaanApi.getWeatherByField(targetField).then((data) => {
+      if (data) setWeatherBadge(data);
+    });
+  }, [activeFieldId, fields]);
+
+  const handleRefreshSensors = async () => {
+    setRefreshingSensors(true);
+    try {
+      const res = await ekisaanApi.refreshSensors();
+      setSuccessMsg(`Refreshed ${res?.count ?? 0} sensor nodes from live telemetry.`);
+      setTimeout(() => setSuccessMsg(""), 3500);
+    } catch (err) {
+      setErrorMsg("Could not reach sensor refresh endpoint.");
+    } finally {
+      setRefreshingSensors(false);
+    }
+  };
 
   const [formData, setFormData] = useState({
     name: "",
@@ -51,6 +78,19 @@ export default function FarmsPage() {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
     setErrorMsg("");
+  };
+
+  const handleDeleteFarm = (farmId, farmName) => {
+    if (typeof window !== "undefined") {
+      const confirmed = window.confirm(
+        `Are you sure you want to remove farm "${farmName}"? Associated fields will be unassigned or removed.`
+      );
+      if (confirmed) {
+        deleteFarm(farmId);
+        setSuccessMsg(`Farm "${farmName}" deleted successfully.`);
+        setTimeout(() => setSuccessMsg(""), 3500);
+      }
+    }
   };
 
   const handleSubmit = (e) => {
@@ -107,18 +147,43 @@ export default function FarmsPage() {
           </div>
         </div>
 
-        {/* Add Farm Button */}
-        <button
-          type="button"
-          onClick={() => {
-            setIsModalOpen(true);
-            setErrorMsg("");
-          }}
-          className="px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs sm:text-sm shadow-md shadow-emerald-700/20 active:scale-95 transition-all flex items-center gap-2 shrink-0 self-stretch sm:self-auto justify-center"
-        >
-          <Plus className="w-5 h-5 stroke-[2.5]" />
-          <span>Add New Farm</span>
-        </button>
+        {/* Weather Badge, Refresh Sensors & Add Farm Button */}
+        <div className="flex flex-wrap items-center gap-2.5 self-stretch sm:self-auto">
+          {weatherBadge && (
+            <div className="px-3.5 py-2.5 rounded-2xl bg-sky-50 border border-sky-200 text-sky-900 flex items-center gap-2 text-xs font-bold">
+              {Number(weatherBadge.rain_probability) >= 50 ? (
+                <CloudRain className="w-4 h-4 text-sky-600 shrink-0" />
+              ) : (
+                <Sun className="w-4 h-4 text-amber-500 shrink-0" />
+              )}
+              <span>
+                {weatherBadge.temperature}°C • {weatherBadge.rain_probability}% Rain
+              </span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleRefreshSensors}
+            disabled={refreshingSensors}
+            className="px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm active:scale-95 transition-all flex items-center gap-2 disabled:opacity-60"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshingSensors ? "animate-spin" : ""}`} />
+            <span>Refresh Sensors</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsModalOpen(true);
+              setErrorMsg("");
+            }}
+            className="px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs sm:text-sm shadow-md shadow-emerald-700/20 active:scale-95 transition-all flex items-center gap-2 shrink-0 justify-center"
+          >
+            <Plus className="w-5 h-5 stroke-[2.5]" />
+            <span>Add New Farm</span>
+          </button>
+        </div>
       </div>
 
       {/* Success Notification */}
@@ -161,6 +226,14 @@ export default function FarmsPage() {
                   <span className="text-xs font-black px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
                     {farm.totalArea} {farm.areaUnit || "Acres"} Total
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteFarm(farm.id, farm.name)}
+                    className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                    title="Remove farm"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
 

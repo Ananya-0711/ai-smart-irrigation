@@ -19,6 +19,7 @@ from app.api import (
     dashboard_router,
     ml_router,
     sarvam_router,
+    irrigation_router,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -182,19 +183,43 @@ def seed_initial_data():
         db.close()
 
 
+def ensure_schema():
+    """Creates tables and adds any missing columns on legacy SQLite databases."""
+    Base.metadata.create_all(bind=engine)
+    try:
+        from sqlalchemy import inspect, text
+        inspector = inspect(engine)
+        cols = [c["name"] for c in inspector.get_columns("fields")]
+        if "location" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE fields ADD COLUMN location VARCHAR(255) DEFAULT ''"))
+    except Exception as exc:
+        logger.warning(f"Schema check notice: {exc}")
+
+
+ensure_schema()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: create tables and seed
-    Base.metadata.create_all(bind=engine)
+    # Startup: ensure schema, seed, and launch MQTT
+    ensure_schema()
     seed_initial_data()
+    from app.services.sensor_consumer import SensorConsumerService
+    SensorConsumerService.start_background()
     yield
     # Shutdown
+    SensorConsumerService.stop_background()
 
 
 app = FastAPI(
     title="E-Kisaan Smart Irrigation API",
     description="REST API for field registration, real-time sensor telemetry ingestion, data validation, and weather forecasting.",
     version="1.0.0",
+    servers=[
+        {"url": "http://127.0.0.1:8000", "description": "Local FastAPI server"},
+        {"url": "http://localhost:8000", "description": "Localhost FastAPI server"},
+    ],
     lifespan=lifespan,
 )
 
@@ -221,6 +246,7 @@ app.include_router(weather_router, prefix="/api")
 app.include_router(dashboard_router, prefix="/api")
 app.include_router(ml_router, prefix="/api")
 app.include_router(sarvam_router, prefix="/api")
+app.include_router(irrigation_router, prefix="/api")
 
 
 @app.get("/", tags=["Health Check"])
@@ -236,4 +262,16 @@ def root():
 @app.get("/api/health", tags=["Health Check"])
 def health():
     return {"status": "healthy"}
+
+
+@app.post("/api/sensor/refresh", tags=["Sensors"])
+def refresh_sensors_alias(field_id: str = None):
+    """Singular alias for /api/sensors/refresh."""
+    from app.services.sensor_consumer import SensorConsumerService
+    db = SessionLocal()
+    try:
+        latest = SensorConsumerService.fetch_latest(db, field_id=field_id)
+        return {"success": True, "count": len(latest), "sensors": latest}
+    finally:
+        db.close()
 

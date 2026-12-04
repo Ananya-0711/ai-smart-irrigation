@@ -247,20 +247,67 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Motor / Pump */}
-          <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-amber-400/25 flex items-center justify-center shrink-0 text-amber-300 shadow-xs">
-              <Tractor className="w-6 h-6 stroke-[2.4]" />
-            </div>
-            <div>
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-200/80 block">
-                {language === "kn" ? "ಮೋಟಾರ್ ಪಂಪ್" : language === "hi" ? "पंप" : "Pump Status"}
-              </span>
-              <span className="text-sm sm:text-base font-black text-amber-300 truncate block">
-                {irrigationAdvice.pumpStatus}
-              </span>
-            </div>
-          </div>
+          {/* Motor / Pump Status (Responsive, zero overflow, Recommended vs Actual Hardware State) */}
+          {(() => {
+            const urg = irrigationAdvice?.urgency;
+            const isOn = urg === "CRITICAL" || urg === "ADVISABLE";
+            const isHold = urg === "STANDBY";
+            const badgeText = isOn
+              ? "PUMP ON"
+              : isHold
+              ? "PUMP HOLD"
+              : "PUMP OFF";
+            const badgeStyle = isOn
+              ? "bg-emerald-500/25 text-emerald-200 border-emerald-400/40"
+              : isHold
+              ? "bg-amber-400/25 text-amber-200 border-amber-400/40"
+              : "bg-slate-400/20 text-slate-200 border-white/20";
+            const dotStyle = isOn
+              ? "bg-emerald-400"
+              : isHold
+              ? "bg-amber-400"
+              : "bg-slate-300";
+            const reasonText = isOn
+              ? `${irrigationAdvice?.recommendedTime || "Scheduled"} • ${activeField?.name || "Field"}`
+              : isHold
+              ? "Paused: rain expected or safety hold"
+              : !activeFieldSummary?.hasValidReading
+              ? "Off: sensor offline — inspect field"
+              : "Off: adequate soil moisture";
+            const lastChecked =
+              activeFieldSummary?.primarySensor?.lastUpdated || "Just now";
+
+            return (
+              <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-start gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center shrink-0 text-amber-300 shadow-xs">
+                  <Tractor className="w-6 h-6 stroke-[2.4]" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-200/80">
+                      {language === "kn"
+                        ? "ಶಿಫಾರಸು ಪಂಪ್"
+                        : language === "hi"
+                        ? "अनुशंसित पंप"
+                        : "Recommended"}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-[11px] font-black px-2 py-0.5 rounded-full border ${badgeStyle}`}
+                    >
+                      <span className={`w-2 h-2 rounded-full ${dotStyle}`} />
+                      {badgeText}
+                    </span>
+                  </div>
+                  <p className="text-xs font-bold text-white/95 leading-snug break-words">
+                    {reasonText}
+                  </p>
+                  <p className="text-[10px] text-emerald-100/75 leading-tight break-words">
+                    Hardware: Unavailable • Updated: {lastChecked}
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Alerts */}
           <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-center gap-3">

@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import ssl
 import threading
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -16,14 +17,16 @@ logger = logging.getLogger("ekisaan.mqtt")
 MQTT_BROKER_HOST = os.getenv("MQTT_BROKER_HOST", "localhost")
 MQTT_BROKER_PORT = int(os.getenv("MQTT_BROKER_PORT", "1883"))
 MQTT_TOPIC = os.getenv("MQTT_SENSOR_TOPIC", "ekisaan/+/+/sensor/+")
-MAX_READINGS_PER_SENSOR = 14
+MQTT_USERNAME = os.getenv("MQTT_USERNAME", "").strip()
+MQTT_PASSWORD = os.getenv("MQTT_PASSWORD", "").strip()
+MQTT_USE_TLS = os.getenv("MQTT_USE_TLS", "false").strip().lower() in ("1", "true", "yes") or MQTT_BROKER_PORT == 8883
 
 
 class SensorConsumerService:
     """
     MQTT background consumer for E-Kisaan IoT soil moisture sensors.
-    Subscribes to `ekisaan/+/+/sensor/+`, validates payloads, persists readings,
-    and retains the latest 14 records per sensor.
+    Subscribes to `ekisaan/+/+/sensor/+`, validates payloads, and persists
+    all historical readings in PostgreSQL/TimescaleDB (or SQLite fallback).
     """
 
     _client: Optional[Any] = None
@@ -105,11 +108,11 @@ class SensorConsumerService:
         db: Session,
         payload: Dict[str, Any],
         topic: Optional[str] = None,
-        max_keep: int = MAX_READINGS_PER_SENSOR,
     ) -> Optional[SensorReading]:
         """
-        Validates payload, inserts reading into `sensor_readings`,
-        updates the `sensors` table status, and prunes older records beyond `max_keep`.
+        Validates payload, enforces sensor/field/farm ownership, inserts reading
+        into `sensor_readings` (preserving full time-series history), and updates
+        the `sensors` table status.
         """
         normalized = cls.validate_payload(payload, topic=topic)
         if not normalized:
@@ -171,18 +174,16 @@ class SensorConsumerService:
         db.commit()
         db.refresh(reading)
 
-        # Keep only the latest `max_keep` records per sensor
-        old_readings = (
-            db.query(SensorReading)
-            .filter(SensorReading.sensor_id == normalized["sensor_id"])
-            .order_by(SensorReading.timestamp.desc(), SensorReading.id.desc())
-            .offset(max_keep)
-            .all()
-        )
-        if old_readings:
-            for old in old_readings:
-                db.delete(old)
-            db.commit()
+        try:
+            from app.services.alert_service import AlertService
+            AlertService.evaluate_reading_alerts(
+                db=db,
+                field=field,
+                sensor=sensor,
+                soil_moisture=reading.soil_moisture,
+            )
+        except Exception:
+            pass
 
         return reading
 
@@ -285,6 +286,11 @@ class SensorConsumerService:
 
             client.on_connect = _on_connect
             client.on_message = _on_message
+            if MQTT_USERNAME:
+                client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD or None)
+            if MQTT_USE_TLS:
+                tls_ctx = ssl.create_default_context()
+                client.tls_set_context(tls_ctx)
             cls._client = client
             cls._running = True
 

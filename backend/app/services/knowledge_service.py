@@ -77,18 +77,30 @@ class KnowledgeService:
             score = 0
             keywords = item.get("keywords", [])
             item_crop = (item.get("crop") or "").lower()
+            crop_lower = crop.lower() if crop else ""
+
+            # Enforce crop relevance: skip crop-specific cards that don't match
+            # the field's crop unless the user explicitly mentioned that crop.
+            crop_matches = bool(
+                crop_lower and item_crop and (crop_lower in item_crop or item_crop in crop_lower)
+            )
+            explicit_crop_in_query = bool(item_crop and item_crop != "general" and item_crop in q_lower)
+            if item_crop and item_crop != "general" and not crop_matches and not explicit_crop_in_query:
+                continue
 
             # Crop matching boost
-            if crop and item_crop != "general" and (crop.lower() in item_crop or item_crop in crop.lower()):
+            if crop_matches:
                 score += 3
 
-            # Keyword matching
+            # Keyword matching (require keyword match; crop boost alone should not return a card)
+            kw_score = 0
             for kw in keywords:
                 kw_lower = kw.lower()
                 if kw_lower in q_lower:
-                    score += 2 if len(kw_lower) > 3 else 1
+                    kw_score += 2 if len(kw_lower) > 3 else 1
 
-            if score > 0:
+            if kw_score > 0:
+                score += kw_score
                 fact_text = item.get(lang_field) or item.get("fact_en", "")
                 if fact_text:
                     scored_items.append((score, fact_text))

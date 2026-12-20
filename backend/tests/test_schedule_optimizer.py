@@ -38,7 +38,7 @@ def schedule_client():
 def _register_farmer(client: TestClient, phone: str, name: str):
     resp = client.post(
         "/api/auth/register",
-        json={"name": name, "phone": phone, "otp": "1234"},
+        json={"name": name, "phone": phone, "password": "TestPassword123!"},
     )
     assert resp.status_code == 201
     data = resp.json()
@@ -218,3 +218,49 @@ def test_crop_specific_advice_and_manual_pump_safety(schedule_client):
         json={"action": "ON", "max_duration_minutes": 20},
     )
     assert blocked_resp.status_code == 400
+
+
+def test_schedule_prediction_and_execution_persistence_isolation(schedule_client):
+    client, _ = schedule_client
+    _, headers_a = _register_farmer(client, "9777777771", "Farmer Persist A")
+    _, headers_b = _register_farmer(client, "9777777772", "Farmer Persist B")
+
+    field_a_id = client.get("/api/fields", headers=headers_a).json()[0]["id"]
+
+    # Calling schedule twice with identical conditions should deduplicate schedule_id
+    s1 = client.get(f"/api/irrigation/schedule/{field_a_id}", headers=headers_a)
+    s2 = client.get(f"/api/irrigation/schedule/{field_a_id}", headers=headers_a)
+    assert s1.status_code == 200 and s2.status_code == 200
+    assert s1.json()["schedule_id"] == s2.json()["schedule_id"]
+
+    # Persisted predictions & schedules do not imply an execution yet
+    execs_before = client.get("/api/irrigation/executions", headers=headers_a).json()
+    assert execs_before["count"] == 0
+
+    preds_a = client.get("/api/irrigation/predictions", headers=headers_a).json()
+    assert preds_a["count"] == 1
+
+    # Record actual executed irrigation event
+    rec_resp = client.post(
+        f"/api/irrigation/executions/{field_a_id}",
+        headers=headers_a,
+        json={
+            "duration_minutes": 45,
+            "estimated_water_liters": 2500.0,
+            "actual_water_liters": 2380.5,
+            "schedule_id": s1.json()["schedule_id"],
+            "notes": "Completed evening drip pulse",
+        },
+    )
+    assert rec_resp.status_code == 201
+    assert rec_resp.json()["actual_water_liters"] == 2380.5
+
+    # Farmer B must NOT see Farmer A's predictions or executions (and gets 403 on direct field query)
+    assert client.get("/api/irrigation/executions", headers=headers_b).json()["count"] == 0
+    assert client.get("/api/irrigation/predictions", headers=headers_b).json()["count"] == 0
+    assert client.get(f"/api/irrigation/executions?field_id={field_a_id}", headers=headers_b).status_code == 403
+    assert client.post(
+        f"/api/irrigation/executions/{field_a_id}",
+        headers=headers_b,
+        json={"duration_minutes": 10, "actual_water_liters": 500.0},
+    ).status_code == 403

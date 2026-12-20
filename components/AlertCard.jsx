@@ -13,6 +13,18 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 
+function formatAlertTime(ts) {
+  if (!ts) return "Recently";
+  const parsed = new Date(ts);
+  if (Number.isNaN(parsed.getTime())) return String(ts);
+  return parsed.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function AlertCard({ alert }) {
   const { t, markAlertAsRead, speak, stopVoice, isSpeaking } = useApp();
   const alertT = t.alertSection;
@@ -87,7 +99,7 @@ export default function AlertCard({ alert }) {
 
         <div className="flex items-center gap-2 text-xs text-slate-400 font-medium">
           <Clock className="w-3.5 h-3.5" />
-          <span>{alert.timestamp}</span>
+          <span>{formatAlertTime(alert.timestamp)}</span>
         </div>
       </div>
 
@@ -114,21 +126,23 @@ export default function AlertCard({ alert }) {
         </p>
       </div>
 
-      {/* Recommended Action Box */}
-      <div
-        className={`p-3.5 rounded-2xl text-xs sm:text-sm font-semibold space-y-0.5 ${
-          isCritical
-            ? "bg-rose-50 border border-rose-200 text-rose-950"
-            : isWarning
-            ? "bg-amber-50 border border-amber-200 text-amber-950"
-            : "bg-emerald-50 border border-emerald-200 text-emerald-950"
-        }`}
-      >
-        <span className="text-[10px] uppercase font-black tracking-wider block opacity-75">
-          {alertT.recommendedAction}
-        </span>
-        <p className="font-bold">{alert.recommendedAction}</p>
-      </div>
+      {/* Recommended Action Box (only when non-empty) */}
+      {alert.recommendedAction && String(alert.recommendedAction).trim() && (
+        <div
+          className={`p-3.5 rounded-2xl text-xs sm:text-sm font-semibold space-y-0.5 ${
+            isCritical
+              ? "bg-rose-50 border border-rose-200 text-rose-950"
+              : isWarning
+              ? "bg-amber-50 border border-amber-200 text-amber-950"
+              : "bg-emerald-50 border border-emerald-200 text-emerald-950"
+          }`}
+        >
+          <span className="text-[10px] uppercase font-black tracking-wider block opacity-75">
+            {alertT.recommendedAction}
+          </span>
+          <p className="font-bold">{alert.recommendedAction}</p>
+        </div>
+      )}
 
       {/* Footer: Mark as Read Status */}
       <div className="flex items-center justify-between pt-1">
@@ -147,10 +161,6 @@ export default function AlertCard({ alert }) {
             <span>{alertT.markRead}</span>
           </button>
         )}
-
-        <span className="text-[11px] text-slate-400 font-mono">
-          ID: {alert.id}
-        </span>
       </div>
     </div>
   );

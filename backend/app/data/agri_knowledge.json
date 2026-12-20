@@ -12,10 +12,19 @@
     "id": "yellow_leaves_diagnosis",
     "category": "crop_care",
     "crop": "General",
-    "keywords": ["yellow", "leaves", "yellowing", "pale", "ಹಳದಿ", "ಎಲೆಗಳು", "ತಿಳಿದ", "ಹಳದಿಯಾಗುತ್ತಿದೆ", "पीली", "पत्तियां", "पीलापन"],
+    "keywords": ["yellow", "yellowing", "yellow leaves", "pale", "chlorosis", "ಹಳದಿ", "ಹಳದಿಯಾಗುತ್ತಿದೆ", "पीली", "पीलापन"],
     "fact_en": "Yellow leaves typically indicate either nitrogen deficiency (older leaves turning pale yellow starting from tips) or root suffocation caused by waterlogging. Check soil drainage before adding urea or balanced 19:19:19 foliar spray.",
     "fact_kn": "ಎಲೆಗಳು ಹಳದಿಯಾಗಲು ಮುಖ್ಯ ಕಾರಣ ಸಾರಜನಕ ಕೊರತೆ (ಕೆಳಗಿನ ಹಳೆಯ ಎಲೆಗಳಿಂದ ಹಳದಿಯಾಗುವುದು) ಅಥವಾ ಅತಿಯಾದ ನೀರಿನಿಂದ ಬೇರು ಕೊಳೆಯುವುದು. ನೀರು ನಿಲ್ಲದಂತೆ ಬಸಿದು, 19:19:19 ನೀರಿನಲ್ಲಿ ಕರಗುವ ಗೊಬ್ಬರ ಸಿಂಪಡಿಸಿ.",
     "fact_hi": "पत्तियों का पीला होना नाइट्रोजन की कमी या खेत में ज्यादा पानी भरने से जड़ घुटने का संकेत है। जल निकासी सुधारें और 19:19:19 खाद का छिड़काव करें।"
+  },
+  {
+    "id": "red_leaves_diagnosis",
+    "category": "crop_care",
+    "crop": "General",
+    "keywords": ["red", "reddish", "reddening", "red leaves", "purple", "anthocyanin", "lal patti", "ಕೆಂಪು", "ಕೆಂಪಾಗುತ್ತಿದೆ", "लाल", "लाल पत्तियां"],
+    "fact_en": "Red or reddish-purple leaves (leaf reddening / Lal Patti in cotton) usually indicate Magnesium or Phosphorus deficiency, cold night temperatures, or root stress from waterlogging or sudden moisture swings. Spray 1% Magnesium Sulphate (10 g/L) with 19:19:19 (5 g/L) foliarly and ensure proper drainage.",
+    "fact_kn": "ಎಲೆಗಳು ಕೆಂಪು ಅಥವಾ ನೇರಳೆ ಬಣ್ಣಕ್ಕೆ ತಿರುಗುವುದು (ಹತ್ತಿಯಲ್ಲಿ ಲಾಲ್ ಪಟ್ಟಿ ರೋಗ) ಸಾಮಾನ್ಯವಾಗಿ ಮೆಗ್ನೀಸಿಯಮ್ ಅಥವಾ ರಂಜಕದ ಕೊರತೆ, ತಂಪಾದ ಹವಾಮಾನ ಅಥವಾ ಬೇರಿನ ಒತ್ತಡದಿಂದ ಉಂಟಾಗುತ್ತದೆ. ಶೇ. 1% ಮೆಗ್ನೀಸಿಯಮ್ ಸಲ್ಫೇಟ್ (10 ಗ್ರಾಂ/ಲೀ) ಮತ್ತು 19:19:19 (5 ಗ್ರಾಂ/ಲೀ) ಸಿಂಪಡಿಸಿ.",
+    "fact_hi": "पत्तियों का लाल या बैंगनी होना (कपास में लाल पत्ती रोग) मुख्य रूप से मैग्नीशियम या फास्फोरस की कमी, ठंड के तनाव या जलभराव के कारण होता है। 1% मैग्नीशियम सल्फेट (10 ग्राम/लीटर) और 19:19:19 (5 ग्राम/लीटर) का छिड़काव करें।"
   },
   {
     "id": "water_saving_tips",

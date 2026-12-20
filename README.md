@@ -5,241 +5,154 @@
 
 ## 📌 Project Overview
 
-**E-Kisaan** is an end-to-end intelligent agricultural decision-support and smart irrigation platform tailored specifically for Indian farmers. It bridges low-literacy usability with high-tech precision agriculture:
-* **Farmer-First UX**: High-contrast, visual-first status icons (⚡ PUMP ON / 🚫 PUMP OFF), low-cognitive-load cards, and **trilingual voice guidance** (English, Hindi हिंदी, and Kannada ಕನ್ನಡ).
-* **Automated Agro-Hydrological Ingestion**: Ingests multi-node soil sensor readings (moisture %, soil temperature, humidity), performs rigorous physics-based range checks, and normalizes telemetry.
-* **Hyperlocal Weather Intelligence**: Real-time integration with OpenWeatherMap API featuring intelligent 30-minute caching to eliminate redundant API calls.
-* **ML-Ready Preprocessing Pipeline**: Internal server-side ETL pipeline combining sensor telemetry, crop growth phases, and forecast rain probability to yield supervised training features and target irrigation decisions.
+**E-Kisaan** is a full-stack smart irrigation and agricultural decision-support platform designed for Indian farmers. It combines real-time IoT soil moisture telemetry, hyperlocal OpenWeatherMap forecasting, ML-based irrigation scheduling, Sarvam AI regional-language voice/chat guidance, and multi-channel alerting inside a mobile-first Next.js 15 Progressive Web App (PWA).
+
+### Core Capabilities & Functionalities
+* **Authentication & Farmer Isolation**: Phone + 4-digit OTP authentication (`POST /api/auth/send-otp`, `/login`, `/register`), JWT session tokens, strict ownership/IDOR checks across all farms, fields, sensors, alerts, and reports, and backend-synced preferred language (`PATCH /api/auth/language`).
+* **Compact Farmer Dashboard (`/dashboard`)**: Field selector, daily farm briefing audio playback, 3 summary cards (Soil Moisture, Next Irrigation, Active Alerts), OpenWeatherMap forecast cards + Chart.js mixed rainfall/temperature chart, Today's Smart Advice, and compact Farm Alerts.
+* **Farm, Field & Sensor Management (`/farms`, `/fields`, `/sensors`)**: Register multiple farms and fields (GPS coordinates, crop type, soil type, growth stage), register IoT sensor nodes, ingest telemetry via REST (`POST /api/readings/ingest`) or Eclipse Mosquitto MQTT, and validate physical sensor bounds + stale/jump detection.
+* **ML Irrigation Engine & Schedule Optimizer (`/irrigation`)**: Feature engineering with historical water usage, Random Forest, XGBoost, and sequence-based LSTM models tracked with MLflow; converts predictions into time-slotted, multi-field staggered irrigation plans and logs actual pump start/end/volume executions.
+* **Sarvam AI Advisor, Floating Assistant & Multilingual Translation (`/advisor`, Global Sparkles Button)**:
+  * RAG-grounded agricultural chat (`sarvam-105b-conversations` + `agri_knowledge.json`) available on `/advisor` and via the compact `FloatingSarvamAssistant` on every authenticated page.
+  * **Voice Output (TTS)** powered by `SARVAM_API_KEY` (`bulbul:v3`) with browser `SpeechSynthesis` fallback (`POST /api/sarvam/tts`).
+  * Dynamic UI & alert translation across **English (`en`)**, **Hindi (`hi`)**, and **Kannada (`kn`)** (`POST /api/sarvam/translate`).
+* **Rule-Based + ML Alert Engine & Multi-Channel Delivery (`/alerts`)**:
+  * Generates deduplicated alerts for **Drought risk**, **Low moisture risk**, **Waterlogging risk**, **Crop water stress predicted (ML)**, **Rainfall risk**, **Heat stress risk**, **Sensor problem (jump/stale)**, **Low sensor battery**, and **Turn OFF Pump**.
+  * Configurable per-field thresholds and independent multi-channel delivery via **Web Push (VAPID)**, **Telegram Bot API** (single-use deep-link verification + long polling in EN/HI/KN), **Twilio SMS**, and **Email (Gmail SMTP / SendGrid)**, plus field-filtered delivery logs.
+* **Farm History, Charts & Crop Health Report (`/history`)**: Real backend soil moisture, temperature, and water-usage charts (Recharts), weekly irrigation history, downloadable ML CSV export, and a **Printable Complete Crop Health Report** (`GET /api/fields/{field_id}/report`).
+* **Mobile-First PWA & Infrastructure**: Installable Next.js 15 PWA (`app/manifest.js`, `public/sw.js`, mobile bottom navigation bar), Docker Compose stack (`TimescaleDB`, `Mosquitto`, `FastAPI`, `Next.js`), and GitHub Actions CI/CD (`.github/workflows/ci-cd.yml`).
 
 ---
 
-## 🏗️ Architecture & Technology Stack
+## 🏗️ Architecture & Tech Stack
 
-```
-                          ┌──────────────────────────────────────┐
-                          │     Next.js 15 Frontend (Port 3000)  │
-                          │   React 19 • TailwindCSS • Recharts  │
-                          │   Trilingual Audio (EN / HI / KN)    │
-                          └──────────────────┬───────────────────┘
-                                             │ HTTP REST / JSON
-                                             ▼
-                          ┌──────────────────────────────────────┐
-                          │     FastAPI Backend (Port 8000)      │
-                          │   Uvicorn • Pydantic • SQLAlchemy    │
-                          └──────┬───────────┬────────────┬──────┘
-                                 │           │            │
-            ┌────────────────────┘           │            └───────────────────┐
-            ▼                                ▼                                ▼
-┌───────────────────────┐        ┌──────────────────────┐        ┌─────────────────────────┐
-│ Database (SQLAlchemy) │        │ Weather Integration  │        │ ML Preprocessing Engine │
-│ SQLite / PostgreSQL   │        │ OpenWeatherMap API   │        │ Feature Engineering &   │
-│ Farms, Fields, Sensors│        │ 30-Min In-Memory TTL │        │ Target Labeling Pipeline│
-└───────────────────────┘        └──────────────────────┘        └─────────────────────────┘
-```
-
-### Frontend (`/E-Kisaan`)
-- **Framework**: Next.js 15.2 (App Router) & React 19
-- **Styling**: Tailwind CSS v4 & Lucide React icons
-- **Data Visualization**: Recharts (Moisture trends, water conservation curves)
-- **Voice Guidance**: Web Speech API SpeechSynthesis (`services/voiceService.js`)
-- **State Management**: React Context (`context/AppContext.jsx`) with localStorage hydration and graceful offline fallbacks
-
-### Backend (`/E-Kisaan/backend`)
-- **Framework**: FastAPI (Python 3.10+) with Uvicorn ASGI server
-- **Database ORM**: SQLAlchemy 2.0 with SQLite / PostgreSQL compatibility
-- **Validation**: Pydantic schemas and strict agro-climatic boundaries
-- **Weather Engine**: OpenWeatherMap REST integration with latitude/longitude geotargeting and TTL caching
-- **Machine Learning**: `MLDatasetService` generating structured features (`moisture_deficit`, `rain_probability`, `growth_stage`, `soil_type`) and target labels (`irrigation_required`, `urgency_level`)
-
----
-
-## 📂 Directory Structure
-
-```
-E-Kisaan/
-├── app/                             # Next.js App Router Pages
-│   ├── page.js                      # Root Entry / Login Portal
-│   ├── login/                       # Dedicated Phone + OTP Login
-│   ├── dashboard/                   # Primary Farmer Dashboard
-│   ├── farms/                       # Farm Registration & Management
-│   ├── fields/                      # Field Registration & Crop Stage Mapping
-│   ├── sensors/                     # Sensor Node Registration & Data Input Form
-│   └── history/                     # Historical Telemetry & Water Conservation Trends
-├── components/                      # Modular UI Components
-│   ├── AuthPortal.jsx               # Trilingual OTP Authentication Portal
-│   ├── IrrigationCard.jsx           # High-visibility Pump Status Card
-│   ├── WeatherCard.jsx              # Hyperlocal Weather Forecast Card
-│   ├── SensorCard.jsx               # 3-Zone Soil Moisture Dial & Gauge
-│   ├── FieldCard.jsx                # Field Profile & Crop Growth Indicator
-│   └── Header.jsx & Sidebar.jsx     # Navigation, Language Selector, Voice Helper
-├── context/
-│   └── AppContext.jsx               # Global state, backend synchronization & offline cache
-├── services/
-│   ├── api.js                       # Frontend HTTP client connecting to FastAPI backend
-│   └── voiceService.js              # Native multi-language speech synthesizer
-├── backend/
-│   ├── app/
-│   │   ├── api/                     # FastAPI Route Controllers
-│   │   │   ├── auth.py              # Phone/OTP endpoints
-│   │   │   ├── farms.py             # Farm CRUD endpoints
-│   │   │   ├── fields.py            # Field registration & growth stage endpoints
-│   │   │   ├── sensors.py           # Sensor hardware registration
-│   │   │   ├── readings.py          # Real-time sensor data ingestion
-│   │   │   ├── weather.py           # Weather API proxy & caching
-│   │   │   ├── dashboard.py         # Aggregated field summary endpoint
-│   │   │   └── ml.py                # ML feature schema & dataset export endpoints
-│   │   ├── models/
-│   │   │   └── models.py            # SQLAlchemy database entities
-│   │   ├── schemas/
-│   │   │   └── schemas.py           # Pydantic request/response schemas
-│   │   ├── services/
-│   │   │   ├── validation_service.py # Physical sensor range & sanity validator
-│   │   │   ├── weather_service.py    # OpenWeatherMap client with memory cache
-│   │   │   └── ml_dataset_service.py # Feature extraction & labeling pipeline
-│   │   ├── database.py              # Engine and SessionLocal configuration
-│   │   └── main.py                  # App entry point, CORS middleware, auto-seeder
-│   ├── .env                         # Backend environment variables
-│   ├── run.py                       # One-click Python backend starter script
-│   └── ekisaan.db                   # SQLite database instance
-├── .env.local                       # Frontend backend API URL configuration
-└── package.json                     # Node.js dependencies & scripts
-```
+- **Frontend (`E-Kisaan/`)**: Next.js 15, React 19, Tailwind CSS v4, `react-i18next`, Chart.js (`react-chartjs-2`), Recharts, Lucide React, Web Push Service Worker (`public/sw.js`).
+- **Backend (`E-Kisaan/backend/`)**: FastAPI, Uvicorn, SQLAlchemy 2.0, Alembic, Scikit-learn, XGBoost, PyTorch (LSTM), MLflow, `paho-mqtt`, `pywebpush`.
+- **Infrastructure (`E-Kisaan/docker-compose.yml`)**: TimescaleDB (`timescale/timescaledb:latest-pg16`), Eclipse Mosquitto (`eclipse-mosquitto:2.0`), FastAPI backend, Next.js frontend, and GitHub Actions CI/CD (`.github/workflows/ci-cd.yml`).
 
 ---
 
 ## ⚙️ Environment Configuration
 
-### Frontend Configuration (`E-Kisaan/.env.local`)
+### Frontend (`E-Kisaan/.env.local`)
 ```dotenv
-NEXT_PUBLIC_API_URL=http://localhost:8000/api
-NEXT_PUBLIC_BACKEND_URL=http://localhost:8000
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api
+NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8000
 ```
 
-### Backend Configuration (`E-Kisaan/backend/.env`)
+### Backend (`E-Kisaan/backend/.env`)
+Copy `backend/.env.example` to `backend/.env` and fill in your own keys (never commit `.env` or real secrets):
 ```dotenv
 DATABASE_URL=sqlite:///./ekisaan.db
-OPENWEATHER_API_KEY=your_openweather_api_key
-HOST=0.0.0.0
-PORT=8000
+OPENWEATHER_API_KEY=
+SARVAM_API_KEY=
 CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+
+# Web Push (VAPID)
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_CONTACT_EMAIL=mailto:support@ekisaan.local
+
+# Telegram Bot API
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_BOT_USERNAME=
+
+# Twilio SMS
+TWILIO_ACCOUNT_SID=
+TWILIO_AUTH_TOKEN=
+TWILIO_FROM_NUMBER=
+
+# Email (SMTP / SendGrid)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+SMTP_FROM_EMAIL=
+SMTP_USE_TLS=true
+SENDGRID_API_KEY=
+SENDGRID_FROM_EMAIL=
 ```
 
 ---
 
-## 🚀 Getting Started
+## 🐳 Running with Docker Compose (Recommended)
 
-### 1. Start the Backend (FastAPI)
-Open a terminal in the backend directory:
+Launch **TimescaleDB**, **Mosquitto MQTT**, **FastAPI Backend**, and **Next.js Frontend** together:
+
 ```powershell
-cd C:\Users\anany\OneDrive\Desktop\Infosys\E-Kisaan\backend
-
-# Activate virtual environment
-.\venv\Scripts\Activate.ps1
-
-# Run the server
-python run.py
+docker compose up -d --build
 ```
-> Server runs at `http://127.0.0.1:8000` (Interactive API docs at `http://127.0.0.1:8000/docs`).
 
-### 2. Start the Frontend (Next.js)
-Open a second terminal in the project root:
+- **Frontend PWA**: `http://localhost:3000`
+- **Backend API & Swagger Docs**: `http://localhost:8000/docs`
+- **TimescaleDB**: `localhost:5432` (local dev credentials defined in `docker-compose.yml`)
+- **Mosquitto MQTT**: `mqtt://localhost:1883`
+
+---
+
+## 🚀 Running Locally (Without Docker)
+
+### 1. Backend (FastAPI)
 ```powershell
-cd C:\Users\anany\OneDrive\Desktop\Infosys\E-Kisaan
+cd backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+Runs at `http://127.0.0.1:8000` (Swagger UI: `http://127.0.0.1:8000/docs`).
 
-# Start dev server
+### 2. Frontend (Next.js)
+```powershell
 npm run dev
 ```
-> Application opens at `http://localhost:3000`.
+Runs at `http://127.0.0.1:3100`.
 
 ---
 
-## 🧪 Functional Capabilities & Completed Tasks
+## 📱 Connecting Telegram Alerts
 
-### Task 1: Authentication & Multilingual Farmer Dashboard
-* **Authentication**: Mobile phone verification with 4-digit OTP.
-* **Three Languages**: Toggle instantly between **English**, **Kannada (ಕನ್ನಡ)**, and **Hindi (हिंदी)**.
-* **Text-to-Speech Voice Guidance**: Tap 🔊 Voice Help to hear recommendations spoken aloud in the selected language.
-* **Low-Literacy Visual Dashboard**: Clear icons, color-coded soil moisture status (🔴 Wilting / 🟢 Optimal / 🔵 Waterlogged), and unambiguous pump recommendations (⚡ PUMP ON / 🚫 PUMP OFF).
-
-### Task 2: Farm & Field Registration + Sensor Data Ingestion
-* **Field Registration**: Registers GPS coordinates, acreage, soil classification (e.g. *Black Cotton Soil*, *Red Sandy Loam*), crop type, sowing date, and physiological growth stage (*Flowering*, *Pod Formation*, *Vegetative*).
-* **Sensor Telemetry Ingestion**: Manual & REST API ingestion (`POST /api/readings/ingest`) capturing soil moisture %, soil temperature, battery level, and transmission signal.
-* **Data Validation & Normalization**: Out-of-bounds telemetry (e.g., moisture > 100% or < 0%, extreme temperatures) is immediately trapped with descriptive validation errors.
-
-### Task 3: Hyperlocal Weather & Historical Telemetry Storage
-* **OpenWeatherMap Integration**: Live ambient temperature, humidity, wind speed, and rain probability for Dharwad, Karnataka (`15.4589° N, 75.0078° E`) with a 30-minute in-memory cache.
-* **Historical Database Storage**: Relational tables in SQLite/PostgreSQL storing all historical sensor readings, daily averages, and irrigation actions.
-* **Analytics Page (`/history`)**: Visual Recharts display for 7-day moisture trends, water volume conserved, and temperature curves.
-
-### Task 4: Machine Learning Irrigation Prediction Dataset
-* **Internal Server-Side Pipeline**: Automatically aggregates raw sensor logs, field metadata, and weather forecasts into a structured feature matrix:
-  - **Features**: `soil_moisture`, `crop_type`, `growth_stage`, `soil_type`, `temperature`, `humidity`, `rain_probability`, `moisture_deficit`, `hour_of_day`.
-  - **Labels**: `irrigation_required` (`0` or `1`) and `urgency_level` (`0 = None`, `1 = Low`, `2 = Moderate`, `3 = Critical`).
-* **API Endpoints**:
-  - `GET /api/ml/schema` $\rightarrow$ JSON dataset schema and feature descriptions.
-  - `GET /api/ml/dataset` $\rightarrow$ Preprocessed training dataset records.
-  - `GET /api/ml/dataset/export` $\rightarrow$ Server-side CSV generation for model training.
+1. Create a bot with `@BotFather` (`/newbot`) and set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` in `backend/.env`.
+2. Restart the backend (`uvicorn` or `docker compose up --build`).
+3. Open **Alerts & Precautions → Thresholds & Channels** in the app, click **Connect Telegram**, press **Start** in Telegram, then click **Refresh Status**.
+4. Enable **Telegram Alerts** for a field, click **Save Field Settings**, and test with **Test Multi-Channel Delivery**.
 
 ---
 
-## 📡 REST API Reference
+## 🧪 Running Tests & Production Build
+
+### Backend Test Suite (`pytest`)
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+### Frontend Lint & Production Build
+```powershell
+npm run lint
+npm run build
+```
+
+---
+
+## ☁️ Cloud Deployment Architecture (Planned / Target)
+
+- **Database (Neon):** Standard PostgreSQL (`?sslmode=require`). Use `backend/scripts/migrate_sqlite_to_postgres.py` to migrate local SQLite data.
+- **Backend (Render):** Containerized FastAPI via `render.yaml` and `backend/Dockerfile` (dynamic `$PORT`, health check `/api/health`).
+- **Frontend (Vercel):** Next.js 15 app with `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_BACKEND_URL` pointing to the Render service URL.
+- **CI/CD (`.github/workflows/ci-cd.yml`):** Automated `pytest`, `npm run lint`, `npm run build`, and Docker image build verification on push/PR.
+
+---
+
+## 📡 Key REST API Endpoints
 
 | Method | Endpoint | Description |
 |:---|:---|:---|
-| `GET` | `/api/health` | Service health status check |
-| `POST` | `/api/auth/login` | Farmer phone verification |
-| `POST` | `/api/auth/register` | Farmer profile registration |
-| `GET` | `/api/dashboard/summary` | Aggregated dashboard telemetry, fields, sensors & weather |
-| `GET` / `POST` | `/api/farms` | Farm listing and registration |
-| `GET` / `POST` | `/api/fields` | Field registration and crop growth stage mapping |
-| `GET` / `POST` | `/api/sensors` | Sensor hardware node registration |
-| `POST` | `/api/readings/ingest` | Ingest and validate real-time sensor telemetry |
-| `GET` | `/api/weather/current` | Real-time OpenWeatherMap data with caching |
-| `GET` | `/api/ml/schema` | Machine Learning feature schema |
-| `GET` | `/api/ml/dataset` | Preprocessed ML dataset records |
-| `GET` | `/api/ml/dataset/export` | Export preprocessed ML records as CSV |
-| `GET` | `/api/weather/{field_id}` | Field-specific OpenWeatherMap forecast |
-| `POST` | `/api/sensor/refresh` | Refresh latest readings via MQTT consumer helper |
-| `POST` | `/api/sarvam/advisory` | Concise RAG-grounded Sarvam-105B agricultural advisory |
-| `POST` | `/api/sarvam/translate` | Dynamic English → Hindi / Kannada translation (Mayura v1) |
-
----
-
-## 🐳 Running the Full Stack (Docker Compose + Mosquitto MQTT)
-
-To launch the Eclipse Mosquitto MQTT broker (port `1883`), FastAPI backend (`8000`), and Next.js PWA (`3000`) together:
-
-```powershell
-docker-compose up --build
-```
-
-- **MQTT Broker**: `mqtt://localhost:1883` (topic pattern: `ekisaan/<farm_id>/<field_id>/sensor/<sensor_id>`)
-- **Database Migrations**:
-  ```powershell
-  cd backend
-  .\venv\Scripts\alembic.exe upgrade head
-  ```
-
----
-
-## 💬 Generating an Advisory
-
-Request a concise, farmer-friendly advisory grounded in sensor readings, weather, XGBoost predictions, and `agri_knowledge.json`:
-
-```bash
-curl -X POST "http://localhost:8000/api/sarvam/advisory" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "field_id": "FIELD_01",
-    "language": "en",
-    "query": "Why are my tomato leaves turning yellow?"
-  }'
-```
-
----
-
-## 📚 Adding New Agronomic Facts (RAG Knowledge Base)
-
-1. Open `backend/app/data/agri_knowledge.json`.
-2. Append a new JSON card with `id`, `category`, `crop`, `keywords`, `fact_en`, `fact_kn`, and `fact_hi`.
-3. Restart the backend (or clear the `KnowledgeService._cached_lookup` LRU cache) so `KnowledgeService.find_relevant_facts` picks up the new guidance automatically.
+| `GET` | `/api/health` | Service health check |
+| `POST` | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | Password-based JWT authentication |
+| `GET` | `/api/auth/me` | Current authenticated farmer session |
+| `PATCH` | `/api/auth/language` | Persist farmer preferred language (`en`/`hi`/`kn`) |
+| `GET` / `POST` | `/api/farms`, `/api/fields`, `/api/sensors` | Farm, field, crop & sensor management |
+| `POST` | `/api/readings/ingest` | Ingest & validate sensor telemetry |
+| `GET` | `/api/weather/forecast` | OpenWeatherMap 5-day/current forecast |
+| `GET` / `POST` | `/api/ml/*`, `/api/irrigation/*` | ML predictions, schedule optimizer & pump logs |
+| `GET` | `/api/fields/{field_id}/report` | Complete Crop Health Report JSON |
+| `GET` / `POST` / `PUT` | `/api/alerts/*`, `/api/alerts/telegram/*` | Alerts, thresholds, Web Push, Telegram, SMS & Email |
+| `POST` | `/api/sarvam/advisory`, `/api/sarvam/translate`, `/api/sarvam/tts` | Sarvam AI advisory, translation & TTS |

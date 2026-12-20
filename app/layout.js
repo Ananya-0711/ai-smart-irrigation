@@ -1,6 +1,7 @@
 import "./globals.css";
 import { AppProvider } from "@/context/AppContext";
 import AppShell from "@/components/AppShell";
+import PWARegister from "@/components/PWARegister";
 
 export const metadata = {
   title: "E-Kisaan - Smart Irrigation & Predictive Water Management",
@@ -22,6 +23,7 @@ export default function RootLayout({ children }) {
         className="min-h-full flex flex-col bg-slate-50 text-slate-900 antialiased selection:bg-emerald-200"
       >
         <AppProvider>
+          <PWARegister />
           <AppShell>{children}</AppShell>
         </AppProvider>
       </body>

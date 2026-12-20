@@ -33,7 +33,7 @@ def isolated_client():
     connection.close()
 
 
-def _register_farmer(client: TestClient, phone: str, name: str):
+def _register_farmer(client: TestClient, phone: str, name: str, password: str = "TestPassword123!"):
     resp = client.post(
         "/api/auth/register",
         json={
@@ -44,7 +44,7 @@ def _register_farmer(client: TestClient, phone: str, name: str):
             "district": "Dharwad",
             "village": "Hebballi",
             "pin_code": "580112",
-            "otp": "1234",
+            "password": password,
         },
     )
     assert resp.status_code == 201, resp.text
@@ -71,9 +71,13 @@ def test_unauthenticated_requests_rejected(isolated_client: TestClient):
         resp = isolated_client.get(path)
         assert resp.status_code == 401, f"Expected 401 for GET {path}, got {resp.status_code}"
 
-    # Login without OTP must be rejected
-    resp_no_otp = isolated_client.post("/api/auth/login", json={"phone": "9876543210"})
-    assert resp_no_otp.status_code == 401
+    # Login without password must be rejected (422 validation or 401)
+    resp_no_pw = isolated_client.post("/api/auth/login", json={"phone": "9876543210"})
+    assert resp_no_pw.status_code in (401, 422)
+
+    # Removed OTP routes must return 404
+    assert isolated_client.post("/api/auth/send-otp", json={"phone": "9876543210"}).status_code == 404
+    assert isolated_client.post("/api/auth/verify-otp", json={"phone": "9876543210", "otp": "1234"}).status_code == 404
 
 
 def test_two_farmers_strict_isolation_and_idor_protection(isolated_client: TestClient):
@@ -189,3 +193,108 @@ def test_two_farmers_strict_isolation_and_idor_protection(isolated_client: TestC
         f"/api/weather/forecast?field_id={field_a_id}",
         headers=headers_b,
     ).status_code == 403
+
+
+def test_password_auth_validation_and_existing_farmer_migration(isolated_client: TestClient):
+    from app.database import get_db
+    from app.main import app
+    from app.models.models import Farm, Farmer
+    from app.services.password_service import hash_password, verify_password
+
+    # 1. Weak password rejected
+    weak_resp = isolated_client.post(
+        "/api/auth/register",
+        json={"name": "Weak User", "phone": "9333333331", "password": "short"},
+    )
+    assert weak_resp.status_code == 400
+
+    # 2. Valid registration + Argon2id hash never exposed
+    reg_resp = isolated_client.post(
+        "/api/auth/register",
+        json={
+            "name": "Password Farmer",
+            "phone": "+91 9333333332",
+            "email": "farmer@ekisaan.org",
+            "password": "StrongFarmPassword!2026",
+            "preferred_language": "hi",
+        },
+    )
+    assert reg_resp.status_code == 201
+    reg_data = reg_resp.json()
+    assert reg_data["farmer"]["phone"] == "9333333332"
+    assert reg_data["farmer"]["email"] == "farmer@ekisaan.org"
+    assert "password_hash" not in reg_data["farmer"]
+    assert "." in reg_data["token"]  # JWT format
+
+    # 3. Duplicate phone rejected (409)
+    dup_resp = isolated_client.post(
+        "/api/auth/register",
+        json={"name": "Dup User", "phone": "9333333332", "password": "AnotherPassword123"},
+    )
+    assert dup_resp.status_code == 409
+
+    # 4. Login succeeds with correct password, fails with wrong password (generic 401)
+    ok_login = isolated_client.post(
+        "/api/auth/login",
+        json={"phone": "9333333332", "password": "StrongFarmPassword!2026"},
+    )
+    assert ok_login.status_code == 200
+    assert ok_login.json()["farmer"]["id"] == reg_data["farmer"]["id"]
+
+    bad_login = isolated_client.post(
+        "/api/auth/login",
+        json={"phone": "9333333332", "password": "WrongPassword123"},
+    )
+    assert bad_login.status_code == 401
+    assert bad_login.json()["detail"] == "Invalid mobile number or password."
+
+    # 5. Legacy OTP farmer without password_hash cannot log in or be hijacked via register
+    db_gen = app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    try:
+        legacy_farmer = Farmer(
+            id="FARMER_LEGACY_99",
+            name="Legacy OTP Farmer",
+            phone="9444444444",
+            preferred_language="kn",
+            password_hash=None,
+        )
+        db.add(legacy_farmer)
+        db.add(Farm(id="FARM_LEGACY_99", farmer_id="FARMER_LEGACY_99", name="Legacy Farm", location="Dharwad"))
+        db.commit()
+    finally:
+        db.close()
+
+    assert isolated_client.post(
+        "/api/auth/login",
+        json={"phone": "9444444444", "password": "AnyPassword123"},
+    ).status_code == 401
+    assert isolated_client.post(
+        "/api/auth/register",
+        json={"name": "Attacker", "phone": "9444444444", "password": "AttackerPassword123"},
+    ).status_code == 409
+
+    # 6. Migrate legacy farmer password -> preserves original ID & farms, enables login
+    db_gen2 = app.dependency_overrides[get_db]()
+    db = next(db_gen2)
+    try:
+        f = db.query(Farmer).filter(Farmer.id == "FARMER_LEGACY_99").first()
+        f.password_hash = hash_password("LegacyMigrated!2026")
+        db.commit()
+        assert verify_password("LegacyMigrated!2026", f.password_hash) is True
+    finally:
+        db.close()
+
+    migrated_login = isolated_client.post(
+        "/api/auth/login",
+        json={"phone": "9444444444", "password": "LegacyMigrated!2026"},
+    )
+    assert migrated_login.status_code == 200
+    m_data = migrated_login.json()
+    assert m_data["farmer"]["id"] == "FARMER_LEGACY_99"
+    farms_resp = isolated_client.get(
+        "/api/farms",
+        headers={"Authorization": f"Bearer {m_data['token']}"},
+    )
+    assert farms_resp.status_code == 200
+    assert any(fm["id"] == "FARM_LEGACY_99" for fm in farms_resp.json())

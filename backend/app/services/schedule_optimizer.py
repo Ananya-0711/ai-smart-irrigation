@@ -1,8 +1,15 @@
+import json
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session
 
-from app.models.models import Farm, Field, SensorReading
+from app.models.models import (
+    Farm,
+    Field,
+    IrrigationScheduleLog,
+    MLPredictionLog,
+    SensorReading,
+)
 from app.services.ml_trainer import MLTrainerService
 from app.services.weather_service import WeatherService
 
@@ -220,7 +227,7 @@ class ScheduleOptimizerService:
                     "notes": f"Dispense {water_liters:,.0f} L via {irrigation_type} at ~{lph:,.0f} L/hr.",
                 })
 
-        return {
+        schedule_payload = {
             "field_id": field.id,
             "field_name": field.name,
             "crop_type": field.crop_type,
@@ -240,6 +247,84 @@ class ScheduleOptimizerService:
             "weather": weather_info,
             "slots": slots,
         }
+
+        # Persist prediction & schedule (deduplicated per field/date/model/output)
+        if farm and farm.farmer_id:
+            cls._persist_prediction_and_schedule(
+                db=db,
+                farmer_id=farm.farmer_id,
+                field_id=field.id,
+                schedule_date=today_str,
+                features=features,
+                schedule_payload=schedule_payload,
+            )
+
+        return schedule_payload
+
+    @staticmethod
+    def _persist_prediction_and_schedule(
+        db: Session,
+        farmer_id: str,
+        field_id: str,
+        schedule_date: str,
+        features: Dict[str, Any],
+        schedule_payload: Dict[str, Any],
+    ) -> None:
+        try:
+            model_used = str(schedule_payload["model_used"])
+            water_l = float(schedule_payload["total_water_liters"])
+            urgency = int(schedule_payload["urgency_level"])
+            duration = int(schedule_payload["total_duration_minutes"])
+
+            existing_sched = (
+                db.query(IrrigationScheduleLog)
+                .filter(
+                    IrrigationScheduleLog.field_id == field_id,
+                    IrrigationScheduleLog.farmer_id == farmer_id,
+                    IrrigationScheduleLog.schedule_date == schedule_date,
+                    IrrigationScheduleLog.model_used == model_used,
+                    IrrigationScheduleLog.recommended_water_liters == water_l,
+                    IrrigationScheduleLog.urgency_level == urgency,
+                )
+                .first()
+            )
+            if existing_sched:
+                schedule_payload["schedule_id"] = existing_sched.id
+                schedule_payload["prediction_id"] = existing_sched.prediction_id
+                return
+
+            pred_log = MLPredictionLog(
+                field_id=field_id,
+                farmer_id=farmer_id,
+                model_used=model_used,
+                irrigation_required=int(schedule_payload["irrigation_required"]),
+                urgency_level=urgency,
+                recommended_water_liters=water_l,
+                confidence=float(schedule_payload["confidence"]),
+                soil_moisture=features.get("soil_moisture"),
+                rain_probability=features.get("rain_probability"),
+            )
+            db.add(pred_log)
+            db.flush()
+
+            sched_log = IrrigationScheduleLog(
+                field_id=field_id,
+                farmer_id=farmer_id,
+                prediction_id=pred_log.id,
+                schedule_date=schedule_date,
+                model_used=model_used,
+                urgency_level=urgency,
+                recommended_water_liters=water_l,
+                total_duration_minutes=duration,
+                slots_json=json.dumps(schedule_payload["slots"]),
+                status="PLANNED" if schedule_payload["irrigation_required"] == 1 else "SKIPPED",
+            )
+            db.add(sched_log)
+            db.commit()
+            schedule_payload["schedule_id"] = sched_log.id
+            schedule_payload["prediction_id"] = pred_log.id
+        except Exception:
+            db.rollback()
 
     @classmethod
     def optimize_farmer_schedules(

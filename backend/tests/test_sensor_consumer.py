@@ -23,7 +23,7 @@ def _make_test_db():
     return db
 
 
-def test_mqtt_ingest_persists_and_prunes_to_14():
+def test_mqtt_ingest_persists_full_history():
     db = _make_test_db()
     try:
         topic = "ekisaan/FARM_01/FIELD_01/sensor/S001"
@@ -38,7 +38,7 @@ def test_mqtt_ingest_persists_and_prunes_to_14():
             assert reading is not None
 
         count = db.query(SensorReading).filter(SensorReading.sensor_id == "S001").count()
-        assert count == 14
+        assert count == 18
 
         latest = (
             db.query(SensorReading)

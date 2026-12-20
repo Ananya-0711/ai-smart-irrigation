@@ -20,6 +20,8 @@ class Farmer(Base):
     id = Column(String(64), primary_key=True, index=True)
     name = Column(String(128), nullable=False)
     phone = Column(String(20), unique=True, index=True, nullable=False)
+    email = Column(String(160), nullable=True)
+    password_hash = Column(String(255), nullable=True)
     preferred_language = Column(String(10), default="kn")
     state = Column(String(64), default="Karnataka")
     district = Column(String(64), default="Dharwad")
@@ -155,7 +157,7 @@ class OTPRecord(Base):
 class AuthSession(Base):
     __tablename__ = "auth_sessions"
 
-    token = Column(String(128), primary_key=True, index=True)
+    token = Column(String(512), primary_key=True, index=True)
     farmer_id = Column(String(64), ForeignKey("farmers.id"), nullable=False, index=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     expires_at = Column(DateTime, nullable=False)
@@ -178,5 +180,145 @@ class PumpCommandLog(Base):
     initiated_by = Column(String(128), default="")
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     acknowledged_at = Column(DateTime, nullable=True)
+
+
+class MLPredictionLog(Base):
+    __tablename__ = "ml_prediction_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    field_id = Column(String(64), ForeignKey("fields.id"), nullable=False, index=True)
+    farmer_id = Column(String(64), ForeignKey("farmers.id"), nullable=False, index=True)
+    model_used = Column(String(64), default="XGBoost")
+    irrigation_required = Column(Integer, default=0)
+    urgency_level = Column(Integer, default=0)
+    recommended_water_liters = Column(Float, default=0.0)
+    confidence = Column(Float, default=0.0)
+    soil_moisture = Column(Float, nullable=True)
+    rain_probability = Column(Float, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class IrrigationScheduleLog(Base):
+    __tablename__ = "irrigation_schedule_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    field_id = Column(String(64), ForeignKey("fields.id"), nullable=False, index=True)
+    farmer_id = Column(String(64), ForeignKey("farmers.id"), nullable=False, index=True)
+    prediction_id = Column(Integer, ForeignKey("ml_prediction_logs.id"), nullable=True)
+    schedule_date = Column(String(16), nullable=False, index=True)
+    model_used = Column(String(64), default="XGBoost")
+    urgency_level = Column(Integer, default=0)
+    recommended_water_liters = Column(Float, default=0.0)
+    total_duration_minutes = Column(Integer, default=0)
+    slots_json = Column(Text, default="[]")
+    status = Column(String(24), default="PLANNED")  # PLANNED | SKIPPED (never treated as EXECUTED)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class IrrigationExecutionLog(Base):
+    __tablename__ = "irrigation_execution_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    field_id = Column(String(64), ForeignKey("fields.id"), nullable=False, index=True)
+    farmer_id = Column(String(64), ForeignKey("farmers.id"), nullable=False, index=True)
+    schedule_id = Column(Integer, ForeignKey("irrigation_schedule_logs.id"), nullable=True)
+    start_time = Column(DateTime, nullable=False, index=True)
+    end_time = Column(DateTime, nullable=False)
+    duration_minutes = Column(Integer, nullable=False)
+    estimated_water_liters = Column(Float, default=0.0)
+    actual_water_liters = Column(Float, nullable=False)
+    source = Column(String(24), default="RECORDED")  # RECORDED | MANUAL | AUTOMATIC
+    notes = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class AlertRecord(Base):
+    __tablename__ = "alerts"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    farmer_id = Column(String(64), ForeignKey("farmers.id"), nullable=False, index=True)
+    field_id = Column(String(64), ForeignKey("fields.id"), nullable=False, index=True)
+    sensor_id = Column(String(64), nullable=True)
+    alert_type = Column(String(32), nullable=False, index=True)
+    severity = Column(String(24), nullable=False)  # Critical | Warning | Information
+    title_en = Column(String(200), nullable=False)
+    title_hi = Column(String(200), default="")
+    title_kn = Column(String(200), default="")
+    message_en = Column(Text, nullable=False)
+    message_hi = Column(Text, default="")
+    message_kn = Column(Text, default="")
+    is_read = Column(Boolean, default=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class PushSubscriptionRecord(Base):
+    __tablename__ = "push_subscriptions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    farmer_id = Column(String(64), ForeignKey("farmers.id"), nullable=False, index=True)
+    endpoint = Column(Text, nullable=False)
+    p256dh = Column(Text, default="")
+    auth = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class FieldAlertConfig(Base):
+    __tablename__ = "field_alert_configs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    field_id = Column(String(64), ForeignKey("fields.id"), unique=True, nullable=False, index=True)
+    farmer_id = Column(String(64), ForeignKey("farmers.id"), nullable=False, index=True)
+    critical_low = Column(Float, default=22.0)
+    warning_low = Column(Float, default=28.0)
+    optimal_min = Column(Float, default=32.0)
+    optimal_max = Column(Float, default=48.0)
+    critical_high = Column(Float, default=60.0)
+    rain_probability_threshold = Column(Float, default=70.0)
+    ml_urgency_threshold = Column(Integer, default=2)  # 2=Advisable+, 3=Critical only
+    enable_web_push = Column(Boolean, default=True)
+    enable_sms = Column(Boolean, default=False)
+    enable_telegram = Column(Boolean, default=False)
+    enable_email = Column(Boolean, default=False)
+    sms_phone = Column(String(32), default="")
+    supervisor_email = Column(String(160), default="")
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+
+class TelegramConnection(Base):
+    __tablename__ = "telegram_connections"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    farmer_id = Column(String(64), ForeignKey("farmers.id"), unique=True, nullable=False, index=True)
+    chat_id = Column(String(64), nullable=False, index=True)
+    telegram_username = Column(String(128), default="")
+    first_name = Column(String(128), default="")
+    is_active = Column(Boolean, default=True)
+    connected_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+
+class TelegramLinkToken(Base):
+    __tablename__ = "telegram_link_tokens"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    farmer_id = Column(String(64), ForeignKey("farmers.id"), nullable=False, index=True)
+    token = Column(String(64), unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class AlertDeliveryLog(Base):
+    __tablename__ = "alert_delivery_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    alert_id = Column(Integer, ForeignKey("alerts.id"), nullable=True, index=True)
+    farmer_id = Column(String(64), ForeignKey("farmers.id"), nullable=False, index=True)
+    field_id = Column(String(64), ForeignKey("fields.id"), nullable=False, index=True)
+    channel = Column(String(24), nullable=False)  # WEB_PUSH | SMS | TELEGRAM | EMAIL
+    recipient = Column(String(200), default="")
+    status = Column(String(32), nullable=False)  # SENT | SKIPPED_UNCONFIGURED | FAILED
+    detail = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
 

@@ -58,6 +58,17 @@ def ingest_sensor_reading(
     db.commit()
     db.refresh(db_reading)
 
+    try:
+        from app.services.alert_service import AlertService
+        AlertService.evaluate_reading_alerts(
+            db=db,
+            field=field,
+            sensor=sensor,
+            soil_moisture=db_reading.soil_moisture,
+        )
+    except Exception:
+        pass
+
     return db_reading
 
 

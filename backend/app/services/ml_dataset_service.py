@@ -3,7 +3,14 @@ import io
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
-from app.models.models import Field, SensorReading, WeatherRecord, Sensor, Farm
+from app.models.models import (
+    Field,
+    SensorReading,
+    WeatherRecord,
+    Sensor,
+    Farm,
+    IrrigationExecutionLog,
+)
 
 
 class MLDatasetService:
@@ -29,6 +36,10 @@ class MLDatasetService:
         "hour_of_day",
         "month",
         "moisture_deficit",
+        "last_irrigation_liters",
+        "hours_since_last_irrigation",
+        "water_usage_7d_liters",
+        "moisture_trend_delta",
         "irrigation_required",        # Target 1 (Classification: 0 or 1)
         "urgency_level",              # Target 2 (Multiclass: 0=None, 1=Standby, 2=Advisable, 3=Critical)
         "recommended_water_liters",   # Target 3 (Regression: Liters needed)
@@ -72,7 +83,17 @@ class MLDatasetService:
 
         records: List[Dict[str, Any]] = []
 
-        for r in readings:
+        # Pre-fetch executed irrigation logs for historical water usage features
+        exec_logs = db.query(IrrigationExecutionLog).order_by(IrrigationExecutionLog.start_time.asc()).all()
+        execs_by_field: Dict[str, List[IrrigationExecutionLog]] = {}
+        for ex in exec_logs:
+            execs_by_field.setdefault(ex.field_id, []).append(ex)
+
+        # Sort readings chronologically per field so moisture_trend_delta is causal
+        readings_sorted = sorted(readings, key=lambda x: (x.field_id, x.timestamp or datetime.utcnow()))
+        prev_moisture_by_field: Dict[str, float] = {}
+
+        for r in readings_sorted:
             f = fields.get(r.field_id)
             if not f:
                 continue
@@ -85,6 +106,24 @@ class MLDatasetService:
             moisture = r.soil_moisture
             optimal_target = 40.0
             deficit = max(0.0, round(optimal_target - moisture, 2))
+            ts = r.timestamp or datetime.utcnow()
+
+            # Causal historical water usage & moisture trend features
+            prev_m = prev_moisture_by_field.get(f.id)
+            moisture_delta = round(moisture - prev_m, 2) if prev_m is not None else 0.0
+            prev_moisture_by_field[f.id] = moisture
+
+            field_execs = [ex for ex in execs_by_field.get(f.id, []) if ex.start_time <= ts]
+            if field_execs:
+                last_ex = field_execs[-1]
+                last_irr_liters = float(last_ex.actual_water_liters)
+                hours_since = round(max(0.0, (ts - last_ex.start_time).total_seconds() / 3600.0), 1)
+                week_ago = ts - timedelta(days=7)
+                water_7d = round(sum(float(ex.actual_water_liters) for ex in field_execs if ex.start_time >= week_ago), 1)
+            else:
+                last_irr_liters = 0.0
+                hours_since = 72.0
+                water_7d = 0.0
 
             # Ground truth labeling rules for ML models
             if moisture < 22.0:
@@ -123,6 +162,10 @@ class MLDatasetService:
                 "hour_of_day": ts.hour,
                 "month": ts.month,
                 "moisture_deficit": deficit,
+                "last_irrigation_liters": last_irr_liters,
+                "hours_since_last_irrigation": hours_since,
+                "water_usage_7d_liters": water_7d,
+                "moisture_trend_delta": moisture_delta,
                 "irrigation_required": irrigation_required,
                 "urgency_level": urgency,
                 "recommended_water_liters": water_liters,

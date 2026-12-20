@@ -1,6 +1,7 @@
 import os
 import json
 import logging
+import re
 import requests
 from datetime import datetime, timedelta
 from typing import Dict, Any, Optional, List, Tuple
@@ -53,6 +54,99 @@ class SarvamService:
                                 return line.split("=", 1)[1].strip()
                 except Exception:
                     pass
+        return None
+
+    @staticmethod
+    def synthesize_speech(text: str, language: str = "kn") -> Optional[Dict[str, Any]]:
+        """
+        Synthesizes regional speech audio via Sarvam AI Bulbul v3 TTS API.
+        Returns base64 WAV audio or None if unavailable (frontend falls back to SpeechSynthesis).
+        """
+        api_key = SarvamService.get_api_key()
+        if not api_key or not text or not text.strip():
+            return None
+
+        lang_map = {
+            "kn": "kn-IN",
+            "hi": "hi-IN",
+            "en": "en-IN",
+        }
+        target_lang = lang_map.get(language, "en-IN")
+        url = "https://api.sarvam.ai/text-to-speech"
+        headers = {
+            "api-subscription-key": api_key.strip(),
+            "Content-Type": "application/json",
+        }
+        clean_text = re.sub(r"[*_`#>-]+", " ", text).strip()
+        clean_text = re.sub(r"\s+", " ", clean_text)
+        payload = {
+            "text": clean_text[:2500],
+            "target_language_code": target_lang,
+            "speaker": "shubh",
+            "model": "bulbul:v3",
+        }
+        try:
+            resp = requests.post(url, json=payload, headers=headers, timeout=15)
+            if resp.status_code == 200:
+                data = resp.json()
+                audios = data.get("audios") or []
+                if audios and isinstance(audios[0], str):
+                    return {
+                        "audio_base64": audios[0],
+                        "format": "wav",
+                        "language_code": target_lang,
+                        "engine": "Sarvam-Bulbul-v3",
+                    }
+            else:
+                logger.warning(f"Sarvam TTS returned HTTP {resp.status_code}: {resp.text[:250]}")
+        except Exception as exc:
+            logger.warning(f"Sarvam TTS request failed: {exc}")
+        return None
+
+    @staticmethod
+    def transcribe_and_detect(
+        audio_bytes: bytes,
+        filename: str = "voice.webm",
+        content_type: str = "audio/webm",
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Transcribes farmer voice audio and auto-detects language (kn, hi, en)
+        using Sarvam AI Speech-to-Text (saarika:v2.5).
+        """
+        api_key = SarvamService.get_api_key()
+        if not api_key or not audio_bytes:
+            return None
+
+        url = "https://api.sarvam.ai/speech-to-text"
+        headers = {"api-subscription-key": api_key.strip()}
+        clean_ct = (content_type or "audio/webm").split(";")[0].strip() or "audio/webm"
+        try:
+            resp = requests.post(
+                url,
+                headers=headers,
+                files={"file": (filename, audio_bytes, clean_ct)},
+                data={"model": "saarika:v2.5", "language_code": "unknown"},
+                timeout=20,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                transcript = (data.get("transcript") or "").strip()
+                raw_code = (data.get("language_code") or "en-IN").strip()
+                if raw_code.startswith("kn"):
+                    lang = "kn"
+                elif raw_code.startswith("hi"):
+                    lang = "hi"
+                else:
+                    lang = "en"
+                return {
+                    "transcript": transcript,
+                    "language": lang,
+                    "language_code": raw_code,
+                    "language_probability": data.get("language_probability"),
+                }
+            logger.warning(f"Sarvam STT returned HTTP {resp.status_code}: {resp.text[:250]}")
+        except Exception as exc:
+            logger.warning(f"Sarvam STT request failed: {exc}")
         return None
 
     @staticmethod
@@ -141,7 +235,7 @@ class SarvamService:
 
         is_fert = any(w in q for w in ["fert", "urea", "dap", "npk", "compost", "manure", "nutrient", "zinc", "potash", "ಗೊಬ್ಬರ", "ಯೂರಿಯಾ", "ಪೊಟ್ಯಾಶ್", "ಸಾರಜನಕ", "ರಸಗೊಬ್ಬರ", "ಖಾದ್", "उर्वरक", "यूरिया", "खाद", "पोटाश"])
         is_pest = any(w in q for w in ["pest", "insect", "worm", "bollworm", "whitefly", "aphid", "fungus", "blight", "rot", "wilt", "neem", "spray", "pesticide", "disease", "ಕೀಟ", "ಹುಳು", "ರೋಗ", "ಬೂದಿ", "ಕಾಯಿಕೊರಕ", "ಕೀಟನಾಶಕ", "ನೆಟ್ಟೆ", "ಕೀಟಗಳು", "कीट", "कीड़ा", "रोग", "इल्ली", "फफूंद", "कीटनाशक"])
-        is_water = any(w in q for w in ["water", "irrigat", "pump", "drip", "borewell", "liter", "hour", "timing", "deficit", "ನೀರು", "ನೀರಾವರಿ", "ಡ್ರಿಪ್", "ಪಂಪ್", "ಕೊಳವೆಬಾವಿ", "ನೀರಿನ", "पानी", "सिंचाई", "ड्रिप", "मोटर", "पंप"])
+        is_water = any(w in q for w in ["water", "irrigat", "pump", "drip", "borewell", "liter", "hour", "timing", "deficit", "frequency", "often", "interval", "schedule", "ನೀರು", "ನೀರಾವರಿ", "ಡ್ರಿಪ್", "ಪಂಪ್", "ಕೊಳವೆಬಾವಿ", "ನೀರಿನ", "पानी", "सिंचाई", "ड्रिप", "मोटर", "पंप"])
         is_sowing = any(w in q for w in ["sow", "seed", "variety", "spacing", "germinat", "plant", "ಬಿತ್ತನೆ", "ಬೀಜ", "ತಳಿ", "ಅಂತರ", "ಮೊಳಕೆ", "ತಾಳು", "ಬುಖಾರಿ", "बुवाई", "बीज", "किस्म", "दूरी", "अंकुरण"])
         is_weed_soil = any(w in q for w in ["weed", "soil", "plough", "harrow", "clay", "sandy", "salin", "ಕಳೆ", "ಮಣ್ಣು", "ಉಳುಮೆ", "ಕಳೆನಾಶಕ", "ಮಣ್ಣಿನ", "खरपतवार", "मिट्टी", "जुताई", "निराई"])
         is_yield = any(w in q for w in ["yield", "harvest", "pick", "flower", "boll", "pod", "market", "ಇಳುವರಿ", "ಕೊಯ್ಲು", "ಕಟಾವು", "ಹೂವು", "ಬೆಳೆ", "ಉಪಜ್", "उपज", "कटाई", "तुड़ाई", "पैदावार"])
@@ -758,5 +852,7 @@ class SarvamService:
                 "model_engine": engine_name,
                 "api_connected": bool(sarvam_api_key),
                 "live_api_invoked": live_api_used,
+                "is_fallback": not live_api_used,
+                "response_source": "live_sarvam_api" if live_api_used else "local_agronomic_fallback",
             },
         }

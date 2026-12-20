@@ -5,7 +5,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
-load_dotenv()
+_BACKEND_ENV_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
+load_dotenv(dotenv_path=_BACKEND_ENV_PATH, override=False)
 
 from app.database import engine, Base, SessionLocal
 from app.models.models import Farmer, Farm, Field, Sensor, SensorReading
@@ -20,6 +21,7 @@ from app.api import (
     ml_router,
     sarvam_router,
     irrigation_router,
+    alerts_router,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -184,7 +186,7 @@ def seed_initial_data():
 
 
 def ensure_schema():
-    """Creates tables and adds any missing columns on legacy SQLite databases."""
+    """Creates tables and adds any missing columns on legacy SQLite/PostgreSQL databases."""
     Base.metadata.create_all(bind=engine)
     try:
         from sqlalchemy import inspect, text
@@ -193,6 +195,25 @@ def ensure_schema():
         if "location" not in cols:
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE fields ADD COLUMN location VARCHAR(255) DEFAULT ''"))
+        if inspector.has_table("farmers"):
+            farmer_cols = [c["name"] for c in inspector.get_columns("farmers")]
+            with engine.begin() as conn:
+                if "email" not in farmer_cols:
+                    conn.execute(text("ALTER TABLE farmers ADD COLUMN email VARCHAR(160)"))
+                if "password_hash" not in farmer_cols:
+                    conn.execute(text("ALTER TABLE farmers ADD COLUMN password_hash VARCHAR(255)"))
+        if inspector.has_table("field_alert_configs"):
+            cfg_cols = [c["name"] for c in inspector.get_columns("field_alert_configs")]
+            with engine.begin() as conn:
+                if "enable_telegram" not in cfg_cols:
+                    conn.execute(text("ALTER TABLE field_alert_configs ADD COLUMN enable_telegram BOOLEAN DEFAULT FALSE"))
+        if engine.dialect.name == "postgresql" and inspector.has_table("auth_sessions"):
+            session_cols = {c["name"]: c for c in inspector.get_columns("auth_sessions")}
+            tok_col = session_cols.get("token")
+            tok_len = getattr(tok_col.get("type"), "length", None) if tok_col else None
+            if tok_len and tok_len < 512:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE auth_sessions ALTER COLUMN token TYPE VARCHAR(512)"))
     except Exception as exc:
         logger.warning(f"Schema check notice: {exc}")
 
@@ -206,9 +227,12 @@ async def lifespan(app: FastAPI):
     ensure_schema()
     seed_initial_data()
     from app.services.sensor_consumer import SensorConsumerService
+    from app.services.telegram_service import TelegramService
     SensorConsumerService.start_background()
+    TelegramService.start_polling()
     yield
     # Shutdown
+    TelegramService.stop_polling()
     SensorConsumerService.stop_background()
 
 
@@ -247,6 +271,7 @@ app.include_router(dashboard_router, prefix="/api")
 app.include_router(ml_router, prefix="/api")
 app.include_router(sarvam_router, prefix="/api")
 app.include_router(irrigation_router, prefix="/api")
+app.include_router(alerts_router, prefix="/api")
 
 
 @app.get("/", tags=["Health Check"])

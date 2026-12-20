@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field as PydanticField, field_validator
 class FarmerBase(BaseModel):
     name: str
     phone: str
+    email: Optional[str] = None
     preferred_language: str = "kn"
     state: str = "Karnataka"
     district: str = "Dharwad"
@@ -16,36 +17,12 @@ class FarmerBase(BaseModel):
 
 class FarmerCreate(FarmerBase):
     id: Optional[str] = None
-    otp: Optional[str] = None
+    password: str
 
 
 class FarmerLogin(BaseModel):
     phone: str
-    otp: Optional[str] = None
-
-
-class SendOtpRequest(BaseModel):
-    phone: str
-    purpose: str = "login"  # "login" or "register"
-
-
-class SendOtpResponse(BaseModel):
-    success: bool
-    message: str
-    phone: str
-    otp: Optional[str] = None
-    expires_in: int = 600
-
-
-class VerifyOtpRequest(BaseModel):
-    phone: str
-    otp: str
-    purpose: str = "login"
-
-
-class VerifyOtpResponse(BaseModel):
-    success: bool
-    message: str
+    password: str
 
 
 class FarmerResponse(FarmerBase):
@@ -225,6 +202,23 @@ class SensorReadingResponse(BaseModel):
 
 
 # --- WEATHER SCHEMAS ---
+class DailyForecastItem(BaseModel):
+    dt: int
+    date: str
+    day_label: str
+    date_label: str
+    temp_min: float
+    temp_max: float
+    humidity: float
+    rain_probability: float
+    expected_rainfall_mm: float
+    condition: str
+    description: str
+    condition_code: str
+    icon: str = "01d"
+    is_today: bool = False
+
+
 class WeatherResponse(BaseModel):
     location: str
     latitude: float
@@ -240,6 +234,14 @@ class WeatherResponse(BaseModel):
     uv_index: str = "Moderate (5.0)"
     last_updated: str = "Just now"
     is_cached: bool = False
+    timezone: str = "Asia/Kolkata"
+    timezone_offset: int = 19800
+    daily_forecast: List[DailyForecastItem] = []
+    forecast_days_available: int = 0
+    seven_day_supported: bool = False
+    forecast_source: str = "OpenWeatherMap"
+    forecast_limitation: Optional[str] = None
+    weather_status: str = "live"
 
 
 # --- DASHBOARD SUMMARY OPTIMIZED SCHEMAS ---

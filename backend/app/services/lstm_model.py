@@ -6,7 +6,15 @@ import joblib
 import numpy as np
 import torch
 import torch.nn as nn
-from sklearn.metrics import accuracy_score, f1_score, mean_absolute_error, r2_score
+from sklearn.metrics import (
+    accuracy_score,
+    f1_score,
+    mean_absolute_error,
+    mean_squared_error,
+    precision_score,
+    r2_score,
+    recall_score,
+)
 from torch.utils.data import DataLoader, TensorDataset
 
 logger = logging.getLogger("ekisaan.lstm")
@@ -58,6 +66,52 @@ class LSTMTrainer:
             arr = arr.toarray()
         return np.asarray(arr, dtype=np.float32)
 
+    @staticmethod
+    def build_sliding_windows(
+        X_np: np.ndarray,
+        y_cls: np.ndarray,
+        y_urg: np.ndarray,
+        y_reg: np.ndarray,
+        seq_len: int = 7,
+        group_ids: Optional[List[str]] = None,
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """
+        Builds chronological sliding-window sequences of shape (N, seq_len, input_dim)
+        grouped by field_id. Left-pads shorter prefixes gracefully.
+        """
+        n = len(X_np)
+        if n == 0:
+            return np.empty((0, seq_len, X_np.shape[1]), dtype=np.float32), y_cls, y_urg, y_reg
+
+        if group_ids is None or len(group_ids) != n:
+            group_ids = ["default"] * n
+
+        groups: Dict[str, List[int]] = {}
+        for idx, gid in enumerate(group_ids):
+            groups.setdefault(str(gid), []).append(idx)
+
+        seqs, out_cls, out_urg, out_reg = [], [], [], []
+        for idxs in groups.values():
+            for pos, cur_idx in enumerate(idxs):
+                start_pos = max(0, pos - seq_len + 1)
+                win_idxs = idxs[start_pos : pos + 1]
+                win = X_np[win_idxs]
+                if len(win) < seq_len:
+                    pad_count = seq_len - len(win)
+                    pad = np.repeat(win[:1], pad_count, axis=0)
+                    win = np.concatenate([pad, win], axis=0)
+                seqs.append(win)
+                out_cls.append(y_cls[cur_idx])
+                out_urg.append(y_urg[cur_idx])
+                out_reg.append(y_reg[cur_idx])
+
+        return (
+            np.asarray(seqs, dtype=np.float32),
+            np.asarray(out_cls, dtype=np.float32),
+            np.asarray(out_urg, dtype=np.int64),
+            np.asarray(out_reg, dtype=np.float32),
+        )
+
     @classmethod
     def train_and_evaluate(
         cls,
@@ -74,6 +128,9 @@ class LSTMTrainer:
         epochs: int = 60,
         batch_size: int = 32,
         lr: float = 1e-3,
+        seq_len: int = 7,
+        train_groups: Optional[List[str]] = None,
+        test_groups: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         torch.manual_seed(42)
         np.random.seed(42)
@@ -82,18 +139,32 @@ class LSTMTrainer:
         X_te_np = cls._to_dense_array(preprocessor.transform(X_test))
 
         input_dim = X_tr_np.shape[1]
-        # Reshape into sequence tensor (N, seq_len=1, input_dim)
-        X_tr_seq = torch.tensor(X_tr_np[:, np.newaxis, :], dtype=torch.float32)
-        X_te_seq = torch.tensor(X_te_np[:, np.newaxis, :], dtype=torch.float32)
-
-        y_tr_cls_t = torch.tensor(np.asarray(y_train_cls, dtype=np.float32))
-        y_tr_urg_t = torch.tensor(np.asarray(y_train_urg, dtype=np.int64))
-
-        reg_mean = float(np.mean(y_train_reg))
-        reg_std = float(np.std(y_train_reg)) or 1.0
-        y_tr_reg_scaled = torch.tensor(
-            (np.asarray(y_train_reg, dtype=np.float32) - reg_mean) / reg_std
+        X_tr_win, y_tr_cls_arr, y_tr_urg_arr, y_tr_reg_arr = cls.build_sliding_windows(
+            X_tr_np,
+            np.asarray(y_train_cls, dtype=np.float32),
+            np.asarray(y_train_urg, dtype=np.int64),
+            np.asarray(y_train_reg, dtype=np.float32),
+            seq_len=seq_len,
+            group_ids=train_groups,
         )
+        X_te_win, y_te_cls_arr, y_te_urg_arr, y_te_reg_arr = cls.build_sliding_windows(
+            X_te_np,
+            np.asarray(y_test_cls, dtype=np.float32),
+            np.asarray(y_test_urg, dtype=np.int64),
+            np.asarray(y_test_reg, dtype=np.float32),
+            seq_len=seq_len,
+            group_ids=test_groups,
+        )
+
+        X_tr_seq = torch.tensor(X_tr_win, dtype=torch.float32)
+        X_te_seq = torch.tensor(X_te_win, dtype=torch.float32)
+
+        y_tr_cls_t = torch.tensor(y_tr_cls_arr, dtype=torch.float32)
+        y_tr_urg_t = torch.tensor(y_tr_urg_arr, dtype=torch.int64)
+
+        reg_mean = float(np.mean(y_tr_reg_arr))
+        reg_std = float(np.std(y_tr_reg_arr)) or 1.0
+        y_tr_reg_scaled = torch.tensor((y_tr_reg_arr - reg_mean) / reg_std, dtype=torch.float32)
 
         dataset = TensorDataset(X_tr_seq, y_tr_cls_t, y_tr_urg_t, y_tr_reg_scaled)
         loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
@@ -125,11 +196,14 @@ class LSTMTrainer:
             te_urg_preds = torch.argmax(te_urg_logits, dim=1).numpy()
             te_reg_preds = np.clip(te_reg_scaled.numpy() * reg_std + reg_mean, 0.0, None)
 
-        cls_acc = float(accuracy_score(y_test_cls, te_cls_preds))
-        cls_f1 = float(f1_score(y_test_cls, te_cls_preds, average="weighted"))
-        urg_acc = float(accuracy_score(y_test_urg, te_urg_preds))
-        r2 = float(r2_score(y_test_reg, te_reg_preds))
-        mae = float(mean_absolute_error(y_test_reg, te_reg_preds))
+        cls_acc = float(accuracy_score(y_te_cls_arr, te_cls_preds))
+        cls_prec = float(precision_score(y_te_cls_arr, te_cls_preds, average="weighted", zero_division=0))
+        cls_rec = float(recall_score(y_te_cls_arr, te_cls_preds, average="weighted", zero_division=0))
+        cls_f1 = float(f1_score(y_te_cls_arr, te_cls_preds, average="weighted", zero_division=0))
+        urg_acc = float(accuracy_score(y_te_urg_arr, te_urg_preds))
+        r2 = float(r2_score(y_te_reg_arr, te_reg_preds))
+        mae = float(mean_absolute_error(y_te_reg_arr, te_reg_preds))
+        rmse = float(np.sqrt(mean_squared_error(y_te_reg_arr, te_reg_preds)))
 
         os.makedirs(model_dir, exist_ok=True)
         pt_path = os.path.join(model_dir, "lstm_irrigation.pt")
@@ -142,6 +216,7 @@ class LSTMTrainer:
                 "input_dim": input_dim,
                 "hidden_dim": 64,
                 "num_layers": 2,
+                "seq_len": seq_len,
                 "reg_mean": reg_mean,
                 "reg_std": reg_std,
             },
@@ -149,15 +224,19 @@ class LSTMTrainer:
         )
 
         logger.info(
-            f"LSTM training complete! Acc: {cls_acc*100:.2f}%, F1: {cls_f1:.4f}, R²: {r2:.4f}, MAE: {mae:.1f}L"
+            f"LSTM training complete! Acc: {cls_acc*100:.2f}%, F1: {cls_f1:.4f}, R²: {r2:.4f}, MAE: {mae:.1f}L, RMSE: {rmse:.1f}L"
         )
         return {
-            "algorithm": f"PyTorch LSTM (hidden=64, layers=2, epochs={epochs})",
+            "algorithm": f"PyTorch LSTM (hidden=64, layers=2, seq_len={seq_len}, epochs={epochs})",
             "classifier_accuracy": round(cls_acc, 4),
+            "classifier_precision": round(cls_prec, 4),
+            "classifier_recall": round(cls_rec, 4),
             "classifier_f1": round(cls_f1, 4),
             "urgency_accuracy": round(urg_acc, 4),
             "regressor_r2": round(r2, 4),
             "regressor_mae_liters": round(mae, 1),
+            "regressor_rmse_liters": round(rmse, 1),
+            "seq_len": seq_len,
             "epochs": epochs,
             "hidden_size": 64,
         }

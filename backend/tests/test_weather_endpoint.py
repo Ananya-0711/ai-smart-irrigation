@@ -40,9 +40,17 @@ def test_get_weather_by_field_mocked(monkeypatch):
         status=200,
     )
 
-    login_resp = client.post("/api/auth/login", json={"phone": "9876543210", "otp": "1234"})
-    assert login_resp.status_code == 200
-    token = login_resp.json()["token"]
+    reg_resp = client.post(
+        "/api/auth/register",
+        json={"name": "Weather Farmer", "phone": "9876500002", "password": "TestPassword123!"},
+    )
+    if reg_resp.status_code == 409:
+        reg_resp = client.post(
+            "/api/auth/login",
+            json={"phone": "9876500002", "password": "TestPassword123!"},
+        )
+    assert reg_resp.status_code in (200, 201)
+    token = reg_resp.json()["token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     fields_resp = client.get("/api/fields", headers=headers)

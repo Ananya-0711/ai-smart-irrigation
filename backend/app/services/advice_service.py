@@ -5,7 +5,27 @@ from sqlalchemy.orm import Session
 from app.models.models import Farm, Field, Sensor, SensorReading
 from app.services.knowledge_service import KnowledgeService
 from app.services.ml_trainer import MLTrainerService
+from app.services.schedule_optimizer import ScheduleOptimizerService
+from app.services.translation_service import TranslationService
 from app.services.weather_service import WeatherService
+
+
+def get_crop_moisture_thresholds(crop_type: str = "", growth_stage: str = "") -> Dict[str, float]:
+    c = (crop_type or "").lower()
+    s = (growth_stage or "").lower()
+    if "groundnut" in c:
+        if "pod" in s or "pegging" in s or "flower" in s:
+            return {"critical_low": 22.0, "warning_low": 30.0, "optimal_min": 36.0, "optimal_max": 46.0}
+        return {"critical_low": 22.0, "warning_low": 29.0, "optimal_min": 35.0, "optimal_max": 45.0}
+    if "sugarcane" in c:
+        return {"critical_low": 25.0, "warning_low": 34.0, "optimal_min": 40.0, "optimal_max": 55.0}
+    if "maize" in c:
+        return {"critical_low": 22.0, "warning_low": 28.0, "optimal_min": 34.0, "optimal_max": 48.0}
+    if "cotton" in c:
+        if "flower" in s or "boll" in s:
+            return {"critical_low": 20.0, "warning_low": 27.0, "optimal_min": 32.0, "optimal_max": 48.0}
+        return {"critical_low": 20.0, "warning_low": 26.0, "optimal_min": 30.0, "optimal_max": 46.0}
+    return {"critical_low": 20.0, "warning_low": 27.0, "optimal_min": 32.0, "optimal_max": 46.0}
 
 
 class CropAdviceService:
@@ -18,9 +38,9 @@ class CropAdviceService:
     @staticmethod
     def _t(lang: str, en: str, hi: str, kn: str) -> str:
         if lang == "hi":
-            return hi
+            return TranslationService.translate_text(en, target_lang="hi", fallback_text=hi)
         if lang == "kn":
-            return kn
+            return TranslationService.translate_text(en, target_lang="kn", fallback_text=kn)
         return en
 
     @classmethod
@@ -77,6 +97,15 @@ class CropAdviceService:
         irr_req = int(ml_out.get("irrigation_required", 0))
         urgency = int(ml_out.get("urgency_level", 0))
         water_liters = float(ml_out.get("recommended_water_liters", 0.0)) if irr_req == 1 else 0.0
+        optimized_plan = ScheduleOptimizerService.optimize_field_schedule(
+            db=db,
+            field=field,
+            model_name=model_name,
+            override_ml_output=ml_out,
+        )
+        first_slot = (optimized_plan.get("slots") or [{}])[0]
+        optimized_window = first_slot.get("time_window")
+        optimized_date = first_slot.get("date")
 
         crop = field.crop_type or "Crop"
         stage = field.growth_stage or "Vegetative Stage"
@@ -103,12 +132,14 @@ class CropAdviceService:
                 f"ಸೆನ್ಸಾರ್ ಆಫ್‌ಲೈನ್ ಅಥವಾ ಹಳೆಯದಾಗಿದೆ. ಸಲಹೆಯು ಕೊನೆಯ ರೀಡಿಂಗ್ ({last_val_txt}) ಆಧರಿಸಿದೆ; ನೀರಾವರಿ ಮೊದಲು ಹೊಲವನ್ನು ಪರಿಶೀಲಿಸಿ.",
             )
 
+        thresholds = get_crop_moisture_thresholds(crop, stage)
+        target_range = f"{int(thresholds['optimal_min'])}–{int(thresholds['optimal_max'])}%"
         moisture_str = f"{moisture}%" if moisture is not None else cls._t(lang, "Unavailable", "उपलब्ध नहीं", "ಲಭ್ಯವಿಲ್ಲ")
         current_condition = cls._t(
             lang,
-            f"Moisture: {moisture_str} (Target: 35–45%) • {soil} • {temp_c}°C, {rain_prob}% rain chance",
-            f"नमी: {moisture_str} (लक्ष्य: 35–45%) • {soil} • {temp_c}°C, बारिश {rain_prob}%",
-            f"ತೇವಾಂಶ: {moisture_str} (ಗುರಿ: 35–45%) • {soil} • {temp_c}°C, ಮಳೆ {rain_prob}%",
+            f"Moisture: {moisture_str} (Target: {target_range}) • {soil} • {temp_c}°C, {rain_prob}% rain chance",
+            f"नमी: {moisture_str} (लक्ष्य: {target_range}) • {soil} • {temp_c}°C, बारिश {rain_prob}%",
+            f"ತೇವಾಂಶ: {moisture_str} (ಗುರಿ: {target_range}) • {soil} • {temp_c}°C, ಮಳೆ {rain_prob}%",
         )
 
         water_qty_str = (
@@ -145,9 +176,9 @@ class CropAdviceService:
                 )
             when_1 = cls._t(
                 lang,
-                "Immediately (Critical)" if urgency == 3 else "05:30 AM – 07:30 AM or 05:30 PM onwards",
-                "तुरंत (अत्यावश्यक)" if urgency == 3 else "सुबह 05:30–07:30 या शाम 05:30 के बाद",
-                "ತಕ್ಷಣ (ತುರ್ತು)" if urgency == 3 else "ಬೆಳಿಗ್ಗೆ 05:30–07:30 ಅಥವಾ ಸಂಜೆ 05:30 ನಂತರ",
+                f"Optimized slot: {optimized_window}" if optimized_window else ("Immediately (Critical)" if urgency == 3 else "05:30 AM – 07:30 AM or 05:30 PM onwards"),
+                f"निर्धारित समय: {optimized_window}" if optimized_window else ("तुरंत (अत्यावश्यक)" if urgency == 3 else "सुबह 05:30–07:30 या शाम 05:30 के बाद"),
+                f"ನಿಗದಿತ ಸಮಯ: {optimized_window}" if optimized_window else ("ತಕ್ಷಣ (ತುರ್ತು)" if urgency == 3 else "ಬೆಳಿಗ್ಗೆ 05:30–07:30 ಅಥವಾ ಸಂಜೆ 05:30 ನಂತರ"),
             )
         elif urgency == 1:
             action_1 = cls._t(
@@ -226,6 +257,12 @@ class CropAdviceService:
             "irrigation_type": irrigation_type,
             "language": lang,
             "model_used": ml_out.get("model_used", model_name),
+            "irrigation_required": irr_req,
+            "urgency_level": urgency,
+            "recommended_water_liters": round(water_liters, 0),
+            "optimized_time_window": optimized_window,
+            "optimized_date": optimized_date,
+            "target_moisture_range": target_range,
             "sensor_offline": sensor_offline,
             "sensor_warning": sensor_warning,
             "last_reading_at": latest_reading.timestamp.isoformat() if latest_reading and latest_reading.timestamp else None,

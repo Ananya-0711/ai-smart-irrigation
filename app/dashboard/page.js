@@ -2,602 +2,771 @@
 
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
-  Sprout,
   Droplets,
-  Layers,
-  Radio,
   Bell,
-  LineChart,
   ArrowRight,
-  Sparkles,
-  CheckCircle2,
-  AlertTriangle,
-  AlertCircle,
   Volume2,
   VolumeX,
   Calendar,
-  Clock,
-  Compass,
-  Tractor,
+  MapPin,
+  Sun,
+  CloudSun,
+  Cloud,
+  CloudRain,
+  CloudLightning,
+  AlertTriangle,
+  AlertCircle,
+  CheckCircle2,
+  Sparkles,
+  Thermometer,
+  Wind,
+  Info,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import { useApp } from "@/context/AppContext";
-import WeatherCard from "@/components/WeatherCard";
-import SensorCard from "@/components/SensorCard";
-import IrrigationCard from "@/components/IrrigationCard";
-import RecommendationCard from "@/components/RecommendationCard";
-import AlertCard from "@/components/AlertCard";
-import DashboardIntroBanner from "@/components/DashboardIntroBanner";
+import { ekisaanApi } from "@/services/api";
+import { classifySoilMoisture } from "@/utils/dataProcessing";
 
-// Lazy-load heavy chart with an animated skeleton to optimize initial bundle size & FCP
-const MoistureChart = dynamic(
-  () => import("@/components/charts/MoistureChart"),
+const WeatherForecastChart = dynamic(
+  () => import("@/components/WeatherForecastChart"),
   {
     ssr: false,
     loading: () => (
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-emerald-950/10 shadow-[0_4px_24px_rgba(15,31,23,0.05)] space-y-4 h-full flex flex-col justify-between animate-pulse">
-        <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-          <div className="w-9 h-9 rounded-xl bg-slate-200" />
-          <div className="space-y-1.5 flex-1">
-            <div className="h-4 w-44 bg-slate-200 rounded-md" />
-            <div className="h-3 w-60 bg-slate-100 rounded-md" />
-          </div>
-        </div>
-        <div className="h-72 sm:h-80 w-full bg-slate-50/80 rounded-2xl flex items-center justify-center text-xs font-bold text-slate-400">
-          Loading 7-Day Soil Moisture Analytics...
-        </div>
+      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 h-64 animate-pulse flex items-center justify-center text-xs font-semibold text-slate-400">
+        Loading forecast chart...
       </div>
     ),
   }
 );
 
+function WeatherConditionIcon({ code, className = "w-6 h-6" }) {
+  switch (code) {
+    case "THUNDERSTORM":
+      return <CloudLightning className={`${className} text-indigo-600`} />;
+    case "RAIN":
+      return <CloudRain className={`${className} text-blue-600`} />;
+    case "PARTLY_CLOUDY":
+      return <CloudSun className={`${className} text-amber-500`} />;
+    case "CLOUDY":
+      return <Cloud className={`${className} text-slate-500`} />;
+    default:
+      return <Sun className={`${className} text-amber-500`} />;
+  }
+}
+
+function formatShortDate(dateStr, language = "en") {
+  if (!dateStr) return language === "kn" ? "ಇಂದು" : language === "hi" ? "आज" : "Today";
+  const today = new Date();
+  const todayIso = today.toISOString().slice(0, 10);
+  const tomorrow = new Date(today.getTime() + 86400000).toISOString().slice(0, 10);
+  if (dateStr === todayIso) {
+    return language === "kn" ? "ಇಂದು" : language === "hi" ? "आज" : "Today";
+  }
+  if (dateStr === tomorrow) {
+    return language === "kn" ? "ನಾಳೆ" : language === "hi" ? "कल" : "Tomorrow";
+  }
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
 export default function DashboardPage() {
   const {
     t,
     farmer,
+    farms,
     language,
     fields,
     activeFieldId,
     setActiveFieldId,
     activeField,
     activeFieldSummary,
-    sensors,
     weather,
     irrigationAdvice,
     alerts,
-    history,
     speak,
     stopVoice,
     isSpeaking,
   } = useApp();
 
-  const dashT = t.dashboard;
-  const [showIntroBanner, setShowIntroBanner] = useState(true);
+  const [schedulePlan, setSchedulePlan] = useState(null);
+  const [loadingSchedule, setLoadingSchedule] = useState(false);
 
-  // Check stored preference on mount (default to false to avoid overwhelming text)
+  // Fetch authoritative backend optimized schedule for the selected field
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isHidden = localStorage.getItem("ekisaan_hide_dashboard_intro");
-      if (isHidden === null || isHidden === "true") {
-        setShowIntroBanner(false);
-      }
-    }
-  }, []);
+    let cancelled = false;
+    setSchedulePlan(null);
+    if (!activeField?.id || !ekisaanApi.getToken()) return;
 
-  const unreadAlerts = useMemo(() => alerts.filter((a) => !a.isRead), [alerts]);
-  const onlineSensors = useMemo(() => sensors.filter((s) => s.status === "Online"), [sensors]);
-  const activeFieldSensors = useMemo(
-    () =>
-      sensors.filter(
-        (s) => activeField?.sensors?.includes(s.id) || s.fieldId === activeField?.id
-      ),
-    [sensors, activeField]
+    setLoadingSchedule(true);
+    ekisaanApi
+      .getFieldSchedule(activeField.id, "xgboost")
+      .then((res) => {
+        if (!cancelled && res) setSchedulePlan(res);
+      })
+      .catch(() => {
+        // Gracefully fall back to context irrigationAdvice if offline
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSchedule(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeField?.id]);
+
+  const activeFarm = useMemo(
+    () => farms.find((f) => f.id === activeField?.farmId),
+    [farms, activeField]
   );
 
-  // Spoken daily briefing derived from live context state
+  const locationLabel =
+    activeField?.location ||
+    activeFarm?.location ||
+    (farmer.village && farmer.district
+      ? `${farmer.village}, ${farmer.district}`
+      : weather?.location || "Dharwad, Karnataka");
+
+  const moistureClass = useMemo(
+    () =>
+      classifySoilMoisture(
+        activeFieldSummary?.hasValidReading ? activeFieldSummary.moisture : null,
+        activeField?.cropType,
+        activeFieldSummary?.thresholds
+      ),
+    [activeFieldSummary, activeField]
+  );
+
+  const activeAlerts = useMemo(
+    () => alerts.filter((a) => !a.isRead),
+    [alerts]
+  );
+
+  const highestSeverity = useMemo(() => {
+    if (activeAlerts.some((a) => a.severity === "Critical")) return "Critical";
+    if (activeAlerts.some((a) => a.severity === "Warning")) return "Warning";
+    if (activeAlerts.length > 0) return "Info";
+    return "None";
+  }, [activeAlerts]);
+
+  const firstSlot = schedulePlan?.slots?.[0] || null;
+  const authoritativeIrrReq =
+    schedulePlan != null
+      ? Number(schedulePlan.irrigation_required || 0) === 1
+      : Boolean(irrigationAdvice?.needsIrrigation);
+  const authoritativeUrgency =
+    schedulePlan != null
+      ? Number(schedulePlan.urgency_level || 0)
+      : irrigationAdvice?.urgency === "CRITICAL"
+      ? 3
+      : irrigationAdvice?.urgency === "ADVISABLE"
+      ? 2
+      : irrigationAdvice?.urgency === "STANDBY"
+      ? 1
+      : 0;
+
+  const nextIrrigationWindow = firstSlot?.time_window
+    ? firstSlot.time_window
+    : irrigationAdvice?.recommendedTime || "Check Irrigation Plan";
+  const nextIrrigationDateLabel = firstSlot?.date
+    ? formatShortDate(firstSlot.date, language)
+    : language === "kn"
+    ? "ಇಂದು"
+    : language === "hi"
+    ? "आज"
+    : "Today";
+
+  const nextIrrigationStatusText = useMemo(() => {
+    if (!activeFieldSummary?.hasValidReading) {
+      return language === "kn"
+        ? "ಸೆನ್ಸಾರ್ ಆಫ್‌ಲೈನ್ — ಹೊಲ ಪರಿಶೀಲಿಸಿ"
+        : language === "hi"
+        ? "सेंसर ऑफलाइन — खेत की जांच करें"
+        : "Sensor offline — inspect field";
+    }
+    if (authoritativeUrgency === 3) {
+      return language === "kn"
+        ? "ತುರ್ತು ನೀರಾವರಿ ಶಿಫಾರಸು"
+        : language === "hi"
+        ? "तुरंत सिंचाई अनुशंसित"
+        : "Urgent irrigation recommended";
+    }
+    if (authoritativeIrrReq) {
+      return language === "kn"
+        ? "ನೀರಾವರಿ ಶಿಫಾರಸು ಮಾಡಲಾಗಿದೆ"
+        : language === "hi"
+        ? "सिंचाई अनुशंसित है"
+        : "Irrigation recommended";
+    }
+    if (authoritativeUrgency === 1) {
+      return language === "kn"
+        ? "ಮಳೆ ನಿರೀಕ್ಷೆ — ಕಾಯಿರಿ"
+        : language === "hi"
+        ? "बारिश संभावित — प्रतीक्षा करें"
+        : "Rain expected — hold irrigation";
+    }
+    return language === "kn"
+      ? "ತೇವಾಂಶ ಸೂಕ್ತವಾಗಿದೆ"
+      : language === "hi"
+      ? "नमी पर्याप्त है"
+      : "Optimal moisture — no water needed";
+  }, [activeFieldSummary?.hasValidReading, authoritativeUrgency, authoritativeIrrReq, language]);
+
+  // Concise 1-2 sentence personalized Smart Advice
+  const smartAdviceText = useMemo(() => {
+    const crop = activeField?.cropType || "crop";
+    const fieldName = activeField?.name || "your field";
+    const rainProb = Number(weather?.rainProbability ?? 0);
+
+    if (!activeFieldSummary?.hasValidReading) {
+      if (language === "kn") {
+        return `${fieldName} (${crop}) ಸೆನ್ಸಾರ್ ಆಫ್‌ಲೈನ್ ಅಥವಾ ಹಳೆಯ ಮಾಹಿತಿ ತೋರಿಸುತ್ತಿದೆ. ನೀರಾವರಿ ನಿರ್ಧಾರಕ್ಕೆ ಮೊದಲು ಮಣ್ಣಿನ ತೇವಾಂಶವನ್ನು ಕೈಯಿಂದ ಪರಿಶೀಲಿಸಿ.`;
+      }
+      if (language === "hi") {
+        return `${fieldName} (${crop}) का सेंसर ऑफलाइन या पुराना है। सिंचाई शुरू करने से पहले खेत में मिट्टी की नमी की जांच करें।`;
+      }
+      return `Live sensor telemetry for ${fieldName} (${crop}) is currently unavailable. Inspect root-zone moisture manually before starting irrigation.`;
+    }
+
+    if (authoritativeUrgency === 1 || rainProb >= 60) {
+      if (language === "kn") {
+        return `ಮುಂದಿನ 24 ಗಂಟೆಗಳಲ್ಲಿ ಮಳೆಯ ಸಾಧ್ಯತೆ (${rainProb}%) ಇದೆ. ನೀರು ಕೊಡುವ ಮೊದಲು ನವೀಕರಿಸಿದ ನೀರಾವರಿ ಯೋಜನೆಯನ್ನು ಪರಿಶೀಲಿಸಿ.`;
+      }
+      if (language === "hi") {
+        return `बारिश की संभावना (${rainProb}%) है। सिंचाई करने से पहले अपडेटेड सिंचाई योजना देखें।`;
+      }
+      return `Rain is expected (${rainProb}% chance). Hold pumping and check the updated irrigation plan before watering ${fieldName}.`;
+    }
+
+    if (authoritativeIrrReq) {
+      if (language === "kn") {
+        return `ನಿಮ್ಮ ${crop} ಬೆಳೆಗೆ ನೀರಿನ ಅಗತ್ಯವಿದೆ (${activeFieldSummary.moisture}%). ಶಿಫಾರಸು ಮಾಡಿದ ${nextIrrigationWindow} ಸಮಯದಲ್ಲಿ ನೀರಾವರಿ ಮಾಡಿ.`;
+      }
+      if (language === "hi") {
+        return `आपकी ${crop} फसल को पानी की आवश्यकता है (${activeFieldSummary.moisture}%)। अनुशंसित समय (${nextIrrigationWindow}) पर सिंचाई करें।`;
+      }
+      return `Your ${crop} field needs water (${activeFieldSummary.moisture}% moisture). Follow the recommended ${nextIrrigationWindow} irrigation window.`;
+    }
+
+    if (language === "kn") {
+      return `ನಿಮ್ಮ ${crop} ಹೊಲದಲ್ಲಿ (${activeFieldSummary.moisture}%) ಸೂಕ್ತ ತೇವಾಂಶವಿದೆ. ಇಂದು ನೀರಾವರಿ ಅಗತ್ಯವಿಲ್ಲ.`;
+    }
+    if (language === "hi") {
+      return `आपके ${crop} खेत में पर्याप्त नमी (${activeFieldSummary.moisture}%) है। आज सिंचाई की आवश्यकता नहीं है।`;
+    }
+    return `Soil moisture in ${fieldName} (${activeFieldSummary.moisture}%) is within the target range for ${crop}. No irrigation is needed right now.`;
+  }, [
+    activeField,
+    activeFieldSummary,
+    weather?.rainProbability,
+    authoritativeUrgency,
+    authoritativeIrrReq,
+    nextIrrigationWindow,
+    language,
+  ]);
+
   const handleDailyBriefing = () => {
     if (isSpeaking) {
       stopVoice();
       return;
     }
-
     const fieldLabel = activeField?.name || "your field";
-    const hasMoisture = activeFieldSummary?.hasValidReading;
-    const moistureVal = activeFieldSummary?.moisture;
+    const moisturePart = activeFieldSummary?.hasValidReading
+      ? language === "kn"
+        ? `ಮಣ್ಣಿನ ತೇವಾಂಶ ಶೇಕಡಾ ${activeFieldSummary.moisture} ರಷ್ಟಿದೆ.`
+        : language === "hi"
+        ? `मिट्टी की नमी ${activeFieldSummary.moisture} प्रतिशत है।`
+        : `Soil moisture is ${activeFieldSummary.moisture}%.`
+      : language === "kn"
+      ? `ಲೈವ್ ತೇವಾಂಶ ಲಭ್ಯವಿಲ್ಲ.`
+      : language === "hi"
+      ? `लाइव मिट्टी की नमी उपलब्ध नहीं है।`
+      : `Live soil moisture is unavailable.`;
 
-    let briefing = "";
-    if (language === "kn") {
-      const moisturePart = hasMoisture
-        ? `ಮಣ್ಣಿನ ತೇವಾಂಶ ಶೇಕಡಾ ${moistureVal} ರಷ್ಟಿದೆ.`
-        : `ಸೆನ್ಸಾರ್ ಆಫ್‌ಲೈನ್ ಅಥವಾ ಹಳೆಯ ಮಾಹಿತಿ ನೀಡುತ್ತಿರುವುದರಿಂದ ಲೈವ್ ತೇವಾಂಶ ಲಭ್ಯವಿಲ್ಲ.`;
-      briefing = `ನಮಸ್ಕಾರ ${farmer.name || "ರೈತರೇ"}. ನಿಮ್ಮ ${fieldLabel} ದೈನಂದಿನ ವರದಿ: ${moisturePart} ಮಳೆಯಾಗುವ ಸಾಧ್ಯತೆ ಶೇಕಡಾ ${weather.rainProbability} ರಷ್ಟಿದೆ. ${irrigationAdvice.action}`;
-    } else if (language === "hi") {
-      const moisturePart = hasMoisture
-        ? `मिट्टी की नमी ${moistureVal} प्रतिशत है।`
-        : `सेंसर ऑफलाइन या पुराना होने के कारण लाइव नमी उपलब्ध नहीं है।`;
-      briefing = `नमस्ते ${farmer.name || "किसान भाई"}. आपके ${fieldLabel} की रिपोर्ट: ${moisturePart} बारिश की संभावना ${weather.rainProbability} प्रतिशत है। ${irrigationAdvice.action}`;
-    } else {
-      const moisturePart = hasMoisture
-        ? `Soil moisture is ${moistureVal}%.`
-        : `Live soil moisture is unavailable because linked sensors are offline or stale.`;
-      briefing = `Namaste ${farmer.name || "Kisan"}. Daily briefing for ${fieldLabel}: ${moisturePart} Rain probability today is ${weather.rainProbability}%. ${irrigationAdvice.action}`;
-    }
+    const briefing =
+      language === "kn"
+        ? `ನಮಸ್ಕಾರ ${farmer.name || "ರೈತರೇ"}. ${fieldLabel} ವರದಿ: ${moisturePart} ${smartAdviceText}`
+        : language === "hi"
+        ? `नमस्ते ${farmer.name || "किसान भाई"}. ${fieldLabel} रिपोर्ट: ${moisturePart} ${smartAdviceText}`
+        : `Namaste ${farmer.name || "Kisan"}. Daily briefing for ${fieldLabel}: ${moisturePart} ${smartAdviceText}`;
 
     speak(briefing);
   };
 
+  const dailyForecast = Array.isArray(weather?.dailyForecast) ? weather.dailyForecast : [];
+
   return (
-    <div className="space-y-6">
-      {/* Top Command Hero: Field Selector, Voice Briefing & Live Telemetry Strip */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#0b271b] via-[#113a28] to-[#174e36] text-white rounded-3xl p-5 sm:p-6 lg:p-7 shadow-[0_12px_36px_rgba(11,39,27,0.18)] border border-emerald-800/60 space-y-5">
-        <div className="absolute inset-0 ek-hero-grid opacity-30 pointer-events-none" />
-        <div className="absolute -top-12 -right-12 w-48 h-48 rounded-full bg-emerald-400/15 blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="space-y-2">
+    <div className="space-y-5">
+      {/* 1. Compact Field Selector & Daily Farm Briefing */}
+      <section
+        aria-label="Field Selector and Daily Briefing"
+        className="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-950/10 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 min-w-0">
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
-                {dashT.selectField}
-              </span>
-              <span className="text-xs text-emerald-200/90 font-medium">
-                {farmer.village ? `${farmer.village}, ${farmer.district}` : "Hebballi, Dharwad"}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  const nextVal = !showIntroBanner;
-                  setShowIntroBanner(nextVal);
-                  if (typeof window !== "undefined") {
-                    localStorage.setItem("ekisaan_hide_dashboard_intro", String(!nextVal));
-                  }
-                }}
-                className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-emerald-100 border border-white/15 flex items-center gap-1 transition-colors"
-                title="Toggle system introduction guide"
+              <h1 className="text-lg sm:text-xl font-black text-slate-900 truncate">
+                {activeField?.name || "Select Field"}
+              </h1>
+              {activeField?.cropType && (
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  {activeField.cropType}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+              <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span className="truncate">{locationLabel}</span>
+            </p>
+          </div>
+
+          {fields.length > 0 && (
+            <div className="sm:ml-2">
+              <label htmlFor="dashboard-field-select" className="sr-only">
+                Select registered field
+              </label>
+              <select
+                id="dashboard-field-select"
+                value={activeFieldId || ""}
+                onChange={(e) => setActiveFieldId(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
               >
-                <Sparkles className="w-3 h-3 text-amber-300" />
-                <span>{dashT.systemGuideBtn}</span>
-              </button>
+                {fields.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name} ({f.cropType})
+                  </option>
+                ))}
+              </select>
             </div>
-
-            {/* Field Selector Pills */}
-            <div className="flex items-center gap-2 flex-wrap pt-0.5">
-              {fields.map((f) => {
-                const isSelected = f.id === activeFieldId;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setActiveFieldId(f.id)}
-                    className={`px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 ${
-                      isSelected
-                        ? "bg-white text-emerald-950 shadow-lg ring-2 ring-emerald-300/80"
-                        : "bg-white/10 text-emerald-100 hover:bg-white/20 border border-white/10"
-                    }`}
-                  >
-                    <Layers
-                      className={`w-4 h-4 ${
-                        isSelected ? "text-emerald-600" : "text-emerald-300"
-                      }`}
-                    />
-                    <span>{f.name}</span>
-                    <span className="text-[10px] font-medium opacity-75">
-                      ({f.area} {f.areaUnit})
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Audio Briefing Button */}
-          <button
-            type="button"
-            onClick={handleDailyBriefing}
-            className={`px-5 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-2 transition-all shadow-lg active:scale-95 shrink-0 min-h-[48px] ${
-              isSpeaking
-                ? "bg-rose-600 text-white animate-pulse"
-                : "bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 text-slate-950 ring-2 ring-white/25"
-            }`}
-            title="Listen to full daily farm briefing"
-          >
-            {isSpeaking ? (
-              <>
-                <VolumeX className="w-5 h-5" />
-                <span>{t.voiceStop}</span>
-              </>
-            ) : (
-              <>
-                <Volume2 className="w-5 h-5 text-slate-950" />
-                <span>Listen to Daily Farm Briefing</span>
-              </>
-            )}
-          </button>
+          )}
         </div>
 
-        {/* Live Visual Telemetry Strip (Icons First, Low-Literacy Friendly) */}
-        <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-          {/* Moisture */}
-          <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-400/25 flex items-center justify-center shrink-0 text-emerald-300 shadow-xs">
-              <Droplets className="w-6 h-6 stroke-[2.4]" />
-            </div>
-            <div>
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-200/80 block">
-                {language === "kn" ? "ತೇವಾಂಶ" : language === "hi" ? "नमी" : "Soil Moisture"}
-              </span>
-              <span className="text-xl sm:text-2xl font-black text-white tabular-nums">
-                {activeFieldSummary?.hasValidReading ? `${activeFieldSummary.moisture}%` : "--"}
-              </span>
-            </div>
-          </div>
-
-          {/* Rain Forecast */}
-          <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-blue-400/25 flex items-center justify-center shrink-0 text-blue-300 shadow-xs">
-              <Compass className="w-6 h-6 stroke-[2.4]" />
-            </div>
-            <div>
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-200/80 block">
-                {language === "kn" ? "ಮಳೆ ಸಾಧ್ಯತೆ" : language === "hi" ? "बारिश" : "Rain Chance"}
-              </span>
-              <span className="text-xl sm:text-2xl font-black text-white tabular-nums">
-                {weather.rainProbability}%
-              </span>
-            </div>
-          </div>
-
-          {/* Motor / Pump Status (Responsive, zero overflow, Recommended vs Actual Hardware State) */}
-          {(() => {
-            const urg = irrigationAdvice?.urgency;
-            const isOn = urg === "CRITICAL" || urg === "ADVISABLE";
-            const isHold = urg === "STANDBY";
-            const badgeText = isOn
-              ? "PUMP ON"
-              : isHold
-              ? "PUMP HOLD"
-              : "PUMP OFF";
-            const badgeStyle = isOn
-              ? "bg-emerald-500/25 text-emerald-200 border-emerald-400/40"
-              : isHold
-              ? "bg-amber-400/25 text-amber-200 border-amber-400/40"
-              : "bg-slate-400/20 text-slate-200 border-white/20";
-            const dotStyle = isOn
-              ? "bg-emerald-400"
-              : isHold
-              ? "bg-amber-400"
-              : "bg-slate-300";
-            const reasonText = isOn
-              ? `${irrigationAdvice?.recommendedTime || "Scheduled"} • ${activeField?.name || "Field"}`
-              : isHold
-              ? "Paused: rain expected or safety hold"
-              : !activeFieldSummary?.hasValidReading
-              ? "Off: sensor offline — inspect field"
-              : "Off: adequate soil moisture";
-            const lastChecked =
-              activeFieldSummary?.primarySensor?.lastUpdated || "Just now";
-
-            return (
-              <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-start gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center shrink-0 text-amber-300 shadow-xs">
-                  <Tractor className="w-6 h-6 stroke-[2.4]" />
-                </div>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-200/80">
-                      {language === "kn"
-                        ? "ಶಿಫಾರಸು ಪಂಪ್"
-                        : language === "hi"
-                        ? "अनुशंसित पंप"
-                        : "Recommended"}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1.5 text-[11px] font-black px-2 py-0.5 rounded-full border ${badgeStyle}`}
-                    >
-                      <span className={`w-2 h-2 rounded-full ${dotStyle}`} />
-                      {badgeText}
-                    </span>
-                  </div>
-                  <p className="text-xs font-bold text-white/95 leading-snug break-words">
-                    {reasonText}
-                  </p>
-                  <p className="text-[10px] text-emerald-100/75 leading-tight break-words">
-                    Hardware: Unavailable • Updated: {lastChecked}
-                  </p>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Alerts */}
-          <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-rose-400/25 flex items-center justify-center shrink-0 text-rose-300 shadow-xs">
-              <Bell className="w-6 h-6 stroke-[2.4]" />
-            </div>
-            <div>
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-200/80 block">
-                {language === "kn" ? "ಎಚ್ಚರಿಕೆಗಳು" : language === "hi" ? "सूचना" : "Farm Alerts"}
-              </span>
-              <span className="text-xl sm:text-2xl font-black text-white tabular-nums">
-                {unreadAlerts.length === 0 ? "0" : unreadAlerts.length}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Compact System Guide & Introduction Banner (replaces large old landing page) */}
-      {showIntroBanner && (
-        <DashboardIntroBanner
-          onDismiss={() => {
-            setShowIntroBanner(false);
-            if (typeof window !== "undefined") {
-              localStorage.setItem("ekisaan_hide_dashboard_intro", "true");
-            }
-          }}
-        />
-      )}
-
-      {/* SARVAM AI INDIC COPILOT PROMO BANNER */}
-      <div className="bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-900 rounded-3xl p-4 sm:p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-emerald-500/30 shadow-lg">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white flex items-center justify-center shrink-0 shadow-md">
-            <Sparkles className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-black text-white">Sarvam Indic LLM Agro-Advisor</span>
-              <span className="text-[10px] font-bold bg-emerald-400/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-400/30">
-                Fine-Tuned (97.4%)
-              </span>
-            </div>
-            <p className="text-xs text-slate-300">
-              Ask in Kannada, Hindi, or English. Synthesizes 7-day soil moisture trends with live 5-day weather forecasts.
-            </p>
-          </div>
-        </div>
-        <Link
-          href="/advisor"
-          className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md shrink-0 self-start sm:self-auto"
+        <button
+          type="button"
+          onClick={handleDailyBriefing}
+          className={`px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shrink-0 min-h-[44px] ${
+            isSpeaking
+              ? "bg-rose-600 text-white"
+              : "bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs"
+          }`}
         >
-          <span>Ask Sarvam AI (ಸರ್ವಂ AI)</span>
-          <ArrowRight className="w-4 h-4" />
-        </Link>
-      </div>
+          {isSpeaking ? (
+            <>
+              <VolumeX className="w-4 h-4" />
+              <span>{t.voiceStop || "Stop Briefing"}</span>
+            </>
+          ) : (
+            <>
+              <Volume2 className="w-4 h-4" />
+              <span>
+                {t.dashboardUI?.listenBriefing || "Listen to Daily Farm Briefing"}
+              </span>
+            </>
+          )}
+        </button>
+      </section>
 
-      {/* PRIMARY BENTO: Today's Irrigation Decision + Live Weather */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-        <div className="xl:col-span-7">
-          <IrrigationCard advice={irrigationAdvice} activeField={activeField} />
-        </div>
-        <div className="xl:col-span-5">
-          <WeatherCard compact />
-        </div>
-      </div>
+      {/* 2. Essential Farm Overview Cards (3 Balanced Cards) */}
+      <section
+        aria-label="Essential Farm Overview"
+        className="grid grid-cols-1 md:grid-cols-3 gap-4"
+      >
+        {/* Card 1: Soil Moisture */}
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  moistureClass.category === "CRITICAL_LOW"
+                    ? "bg-rose-100 text-rose-700"
+                    : moistureClass.category === "WARNING_LOW" || moistureClass.category === "MISSING"
+                    ? "bg-amber-100 text-amber-700"
+                    : "bg-emerald-100 text-emerald-700"
+                }`}
+              >
+                <Droplets className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  {t.dashboardUI?.soilMoisture || "Soil Moisture"}
+                </p>
+                <p className="text-2xl font-black text-slate-900 tabular-nums leading-tight">
+                  {activeFieldSummary?.hasValidReading
+                    ? `${activeFieldSummary.moisture}%`
+                    : "--"}
+                </p>
+              </div>
+            </div>
 
-      {/* SECTION: Live Soil Moisture & Sensor Telemetry */}
-      <section aria-label="Field Soil & Sensor Monitoring" className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-              <span className="text-2xl">🌱</span>
-              {language === "kn"
-                ? "ಮಣ್ಣಿನ ತೇವಾಂಶ"
-                : language === "hi"
-                ? "मिट्टी की नमी"
-                : "Soil Moisture"}
-            </h3>
-            <p className="text-xs text-slate-500 font-medium">
-              {activeField?.name}
-            </p>
+            <span
+              className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+                moistureClass.category === "CRITICAL_LOW"
+                  ? "bg-rose-50 text-rose-800 border-rose-200"
+                  : moistureClass.category === "WARNING_LOW" || moistureClass.category === "MISSING"
+                  ? "bg-amber-50 text-amber-800 border-amber-200"
+                  : "bg-emerald-50 text-emerald-800 border-emerald-200"
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  moistureClass.category === "CRITICAL_LOW"
+                    ? "bg-rose-500"
+                    : moistureClass.category === "WARNING_LOW" || moistureClass.category === "MISSING"
+                    ? "bg-amber-500"
+                    : "bg-emerald-500"
+                }`}
+              />
+              {moistureClass.shortLabel}
+            </span>
           </div>
 
-          <Link
-            href="/sensors"
-            className="text-xs font-bold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1 hover:underline"
-          >
+          <div className="text-xs text-slate-500 flex items-center justify-between pt-2 border-t border-slate-100">
             <span>
-              {language === "kn"
-                ? `ಎಲ್ಲಾ ಸೆನ್ಸಾರ್‌ಗಳು (${sensors.length})`
-                : language === "hi"
-                ? `सभी सेंसर (${sensors.length})`
-                : `All Sensors (${sensors.length})`}
+              {t.dashboardUI?.targetLabel || "Target"}: {activeFieldSummary?.thresholds?.optimalMin ?? 32}–
+              {activeFieldSummary?.thresholds?.optimalMax ?? 46}%
             </span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
+            <span className="truncate max-w-[140px]">
+              {activeFieldSummary?.primarySensor?.lastUpdated || t.dashboardUI?.noReading || "No reading"}
+            </span>
+          </div>
         </div>
 
-        {/* Sensor Grid for Active Field */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {activeFieldSensors.map((sensor) => (
-            <SensorCard key={sensor.id} sensor={sensor} />
-          ))}
+        {/* Card 2: Next Irrigation */}
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                <Calendar className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  {t.dashboardUI?.nextIrrigation || "Next Irrigation"}
+                </p>
+                <p className="text-base sm:text-lg font-black text-slate-900 truncate">
+                  {loadingSchedule ? (t.dashboardUI?.calculating || "Calculating...") : nextIrrigationWindow}
+                </p>
+              </div>
+            </div>
+            <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 shrink-0">
+              {nextIrrigationDateLabel}
+            </span>
+          </div>
+
+          <div className="space-y-1 pt-2 border-t border-slate-100">
+            <p className="text-xs font-semibold text-slate-700 truncate">
+              {nextIrrigationStatusText}
+            </p>
+            <div className="flex items-center justify-between text-[11px] text-slate-500">
+              <span>{t.dashboardUI?.pumpUnavailable || "Pump hardware: Telemetry unavailable"}</span>
+              <Link
+                href="/irrigation"
+                className="font-bold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1"
+              >
+                <span>{t.dashboardUI?.irrigationAdvice || "Irrigation Advice"}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 3: Active Alerts */}
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  highestSeverity === "Critical"
+                    ? "bg-rose-100 text-rose-700"
+                    : highestSeverity === "Warning"
+                    ? "bg-amber-100 text-amber-700"
+                    : "bg-emerald-100 text-emerald-700"
+                }`}
+              >
+                <Bell className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  {t.dashboardUI?.activeAlerts || "Active Alerts"}
+                </p>
+                <p className="text-2xl font-black text-slate-900 tabular-nums leading-tight">
+                  {activeAlerts.length}
+                </p>
+              </div>
+            </div>
+
+            <span
+              className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+                highestSeverity === "Critical"
+                  ? "bg-rose-50 text-rose-800 border-rose-200"
+                  : highestSeverity === "Warning"
+                  ? "bg-amber-50 text-amber-800 border-amber-200"
+                  : "bg-emerald-50 text-emerald-800 border-emerald-200"
+              }`}
+            >
+              {highestSeverity === "None" ? (t.dashboardUI?.noActiveAlerts || "No Active Alerts") : highestSeverity}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100">
+            <span className="text-slate-500">
+              {activeAlerts.length > 0 ? (t.dashboardUI?.actionNeeded || "Action may be needed") : (t.dashboardUI?.noUnreadWarnings || "No unread warnings")}
+            </span>
+            <Link
+              href="/alerts"
+              className="font-bold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1"
+            >
+              <span>{t.dashboardUI?.alertsPrecautions || "Alerts & Precautions"}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
       </section>
 
-      {/* SECTION: AI Precautions - What Should I Do Today? */}
-      <RecommendationCard />
+      {/* 3. Seven-Day OpenWeatherMap Weather Forecast (Main Visual Highlight) */}
+      <section
+        aria-label="OpenWeatherMap Weather Forecast"
+        className="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-950/10 shadow-xs space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200/70 flex items-center justify-center shrink-0">
+              <WeatherConditionIcon code={weather?.conditionCode} className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base sm:text-lg font-black text-slate-900">
+                  {t.dashboardUI?.weatherForecast || "Weather Forecast"}
+                </h2>
+                <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  {weather?.location || locationLabel}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {weather?.forecastSource || "OpenWeatherMap"} • {weather?.lastUpdated || "Just now"}
+              </p>
+            </div>
+          </div>
 
-      {/* SECONDARY BENTO: 7-Day Moisture Trend + Active Field Profile */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-        <div className="xl:col-span-7">
-          <MoistureChart data={history.moistureTrend} />
+          {/* Integrated Current Weather Summary */}
+          <div className="flex items-center gap-4 flex-wrap text-xs sm:text-sm">
+            <div className="flex items-center gap-1.5 font-bold text-slate-900">
+              <Thermometer className="w-4 h-4 text-amber-600" />
+              <span className="text-lg font-black tabular-nums">
+                {Math.round(Number(weather?.temperature ?? 0))}°C
+              </span>
+              <span className="text-xs font-medium text-slate-500 capitalize">
+                {weather?.condition}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 text-slate-600 font-semibold">
+              <Droplets className="w-4 h-4 text-sky-600" />
+              <span>{Math.round(Number(weather?.airHumidity ?? 0))}% RH</span>
+            </div>
+            <div className="flex items-center gap-1 text-slate-600 font-semibold">
+              <Wind className="w-4 h-4 text-slate-500" />
+              <span>{weather?.windSpeed ?? 0} m/s</span>
+            </div>
+          </div>
         </div>
 
-        {/* Active Field Quick Status Card */}
-        <section
-          aria-label="Active Field Overview"
-          className="xl:col-span-5 bg-white rounded-3xl p-5 sm:p-6 border border-emerald-950/10 shadow-[0_4px_24px_rgba(15,31,23,0.05)] flex flex-col justify-between space-y-5"
-        >
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0 text-2xl">
-                🌾
-              </div>
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 block">
-                  {language === "kn" ? "ಆಯ್ಕೆಮಾಡಿದ ಹೊಲ" : language === "hi" ? "चुना गया खेत" : "Active Field"}
-                </span>
-                <h3 className="font-black text-slate-900 text-lg sm:text-xl leading-snug">
-                  {activeField?.name}
-                </h3>
-              </div>
+        {/* Honest subscription/availability notice when <7 days */}
+        {weather?.forecastLimitation && (
+          <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+            <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>{weather.forecastLimitation}</span>
+          </div>
+        )}
+
+        {/* Daily Forecast Cards */}
+        {dailyForecast.length > 0 ? (
+          <div className="overflow-x-auto pb-1 -mx-1 px-1">
+            <div
+              className={`grid gap-2.5 ${
+                dailyForecast.length >= 7
+                  ? "min-w-[720px] lg:min-w-0 lg:grid-cols-7 grid-cols-7"
+                  : "min-w-[620px] lg:min-w-0 grid-cols-6"
+              }`}
+            >
+              {dailyForecast.map((day) => (
+                <div
+                  key={day.date}
+                  className={`rounded-xl p-3 border text-center flex flex-col items-center justify-between gap-2 transition-colors ${
+                    day.isToday
+                      ? "bg-emerald-50/80 border-emerald-400 ring-1 ring-emerald-200"
+                      : "bg-slate-50/70 border-slate-200/80 hover:border-slate-300"
+                  }`}
+                >
+                  <div>
+                    <p
+                      className={`text-xs font-black ${
+                        day.isToday ? "text-emerald-900" : "text-slate-800"
+                      }`}
+                    >
+                      {day.dayLabel}
+                    </p>
+                    <p className="text-[11px] text-slate-500 font-medium">
+                      {day.dateLabel}
+                    </p>
+                  </div>
+
+                  <div className="my-0.5" title={day.description}>
+                    <WeatherConditionIcon code={day.conditionCode} className="w-7 h-7" />
+                  </div>
+
+                  <div className="text-xs font-bold tabular-nums">
+                    <span className="text-slate-900">{Math.round(day.tempMax)}°</span>
+                    <span className="text-slate-400 mx-1">/</span>
+                    <span className="text-slate-500">{Math.round(day.tempMin)}°</span>
+                  </div>
+
+                  <div className="w-full pt-1.5 border-t border-slate-200/70 text-[11px] space-y-0.5">
+                    <div className="flex items-center justify-between text-sky-700 font-semibold">
+                      <span>{t.dashboardUI?.rain || "Rain"}</span>
+                      <span>{Math.round(day.rainProbability)}%</span>
+                    </div>
+                    <div className="flex items-center justify-between text-slate-600">
+                      <span>{t.dashboardUI?.vol || "Vol"}</span>
+                      <span>{Number(day.expectedRainfallMm).toFixed(1)} mm</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
+          </div>
+        ) : (
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 text-center">
+            {t.dashboardUI?.forecastUnavailable || "Daily forecast data is currently unavailable."}
+          </div>
+        )}
+      </section>
 
-            {/* Visual Icon Grid for Low-Literate Farmers */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 flex items-center gap-3">
-                <span className="text-2xl">🌱</span>
-                <div>
-                  <span className="text-slate-400 font-bold uppercase text-[10px] block">
-                    {language === "kn" ? "ಬೆಳೆ" : language === "hi" ? "फसल" : "Crop"}
-                  </span>
-                  <span className="text-sm font-black text-slate-800">
-                    {activeField?.cropType || "Crop"}
-                  </span>
-                </div>
-              </div>
+      {/* 4. Chart.js Rainfall & Temperature Visualization */}
+      <WeatherForecastChart
+        dailyForecast={dailyForecast}
+        language={language}
+        sevenDaySupported={Boolean(weather?.sevenDaySupported)}
+      />
 
-              <div className="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 flex items-center gap-3">
-                <span className="text-2xl">📐</span>
-                <div>
-                  <span className="text-slate-400 font-bold uppercase text-[10px] block">
-                    {language === "kn" ? "ವಿಸ್ತೀರ್ಣ" : language === "hi" ? "क्षेत्रफल" : "Area"}
-                  </span>
-                  <span className="text-sm font-black text-slate-800 tabular-nums">
-                    {activeField?.area} {activeField?.areaUnit}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 flex items-center gap-3">
-                <span className="text-2xl">🪵</span>
-                <div>
-                  <span className="text-slate-400 font-bold uppercase text-[10px] block">
-                    {language === "kn" ? "ಮಣ್ಣು" : language === "hi" ? "मिट्टी" : "Soil"}
-                  </span>
-                  <span className="text-sm font-black text-slate-800">
-                    {activeField?.soilType || "Clay"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 flex items-center gap-3">
-                <span className="text-2xl">📡</span>
-                <div>
-                  <span className="text-slate-400 font-bold uppercase text-[10px] block">
-                    {language === "kn" ? "ಸೆನ್ಸಾರ್" : language === "hi" ? "सेंसर" : "Sensors"}
-                  </span>
-                  <span className="text-sm font-black text-emerald-700">
-                    {activeFieldSensors.length > 0 ? `${activeFieldSensors.length} Active` : "None"}
-                  </span>
-                </div>
-              </div>
+      {/* 5 & 6. Today's Smart Advice + Compact Farm Alerts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* 5. Today's Smart Advice */}
+        <section
+          aria-label="Today's Smart Advice"
+          className="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-200/90 shadow-xs flex flex-col justify-between gap-3"
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-sm sm:text-base font-black text-slate-900">
+                {t.dashboardUI?.smartAdvice || "Today's Smart Advice"}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium">
+                {smartAdviceText}
+              </p>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+            <span className="text-slate-500">
+              {activeField?.cropType} • {activeField?.growthStage || "Vegetative Stage"}
+            </span>
             <Link
-              href="/fields"
-              className="text-xs font-bold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1 hover:underline"
+              href="/irrigation"
+              className="font-bold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1"
             >
-              <span>{language === "kn" ? "ಹೊಲಗಳು" : language === "hi" ? "खेत देखें" : "All Fields"}</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link
-              href="/history"
-              className="text-xs font-bold text-slate-600 hover:text-emerald-700 inline-flex items-center gap-1 hover:underline"
-            >
-              <span>{language === "kn" ? "ಇತಿಹಾಸ" : language === "hi" ? "इतिहास" : "Water Log"}</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>{t.dashboardUI?.viewIrrigationPlan || "View Irrigation Plan"}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </section>
-      </div>
 
-      {/* SECTION: Active Alerts & Precautions */}
-      {unreadAlerts.length > 0 && (
-        <section aria-label="Active Farm Alerts" className="space-y-3">
+        {/* 6. Compact Farm Alerts Section */}
+        <section
+          aria-label="Compact Farm Alerts"
+          className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-3"
+        >
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
-              <Bell className="w-5 h-5 text-rose-600" />
-              Active Farm Alerts ({unreadAlerts.length})
-            </h3>
+            <h2 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
+              <Bell className="w-4 h-4 text-emerald-700" />
+              <span>
+                {t.dashboardUI?.farmAlerts || "Farm Alerts"}
+              </span>
+            </h2>
             <Link
               href="/alerts"
-              className="text-xs font-bold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1 hover:underline"
+              className="text-xs font-bold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1"
             >
-              <span>View All Alerts</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>{t.dashboardUI?.viewAllAlerts || "View All Alerts"}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {unreadAlerts.slice(0, 2).map((alert) => (
-              <AlertCard key={alert.id} alert={alert} />
-            ))}
-          </div>
+          {activeAlerts.length === 0 ? (
+            <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{t.dashboardUI?.noActiveFarmAlerts || "No active farm alerts."}</span>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {activeAlerts.slice(0, 2).map((alert) => {
+                const isCrit = alert.severity === "Critical";
+                const isWarn = alert.severity === "Warning";
+                return (
+                  <div
+                    key={alert.id}
+                    className={`p-3 rounded-xl border flex items-start gap-2.5 ${
+                      isCrit
+                        ? "bg-rose-50/70 border-rose-200"
+                        : isWarn
+                        ? "bg-amber-50/70 border-amber-200"
+                        : "bg-emerald-50/60 border-emerald-200"
+                    }`}
+                  >
+                    {isCrit ? (
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    ) : isWarn ? (
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded ${
+                            isCrit
+                              ? "bg-rose-100 text-rose-800"
+                              : isWarn
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-emerald-100 text-emerald-800"
+                          }`}
+                        >
+                          {alert.severity}
+                        </span>
+                        <span className="text-xs font-bold text-slate-900 truncate">
+                          {alert.title}
+                        </span>
+                        {alert.fieldName && (
+                          <span className="text-[11px] text-slate-500 font-medium">
+                            • {alert.fieldName}
+                          </span>
+                        )}
+                      </div>
+                      {(alert.recommendedAction || alert.explanation) && (
+                        <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
+                          {alert.recommendedAction || alert.explanation}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
-      )}
-
-      {/* SECTION: Visual Navigation Hub (Icons First for Low-Literacy Farmers) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Fields Card */}
-        <Link
-          href="/fields"
-          className="group p-5 rounded-3xl bg-white border border-slate-200 hover:border-emerald-500 shadow-xs hover:shadow-md transition-all flex items-center gap-4"
-        >
-          <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center text-3xl shrink-0 group-hover:scale-110 transition-transform">
-            🌾
-          </div>
-          <div className="flex-1">
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-              {fields.length} {language === "kn" ? "ಹೊಲಗಳು" : language === "hi" ? "खेत" : "Fields"}
-            </span>
-            <h4 className="font-black text-slate-900 text-base mt-1 group-hover:text-emerald-700 transition-colors">
-              {language === "kn" ? "ನನ್ನ ಹೊಲಗಳು" : language === "hi" ? "मेरे खेत" : "My Fields"}
-            </h4>
-          </div>
-          <ArrowRight className="w-5 h-5 text-slate-400 group-hover:text-emerald-600 group-hover:translate-x-1 transition-all" />
-        </Link>
-
-        {/* Sensors Card */}
-        <Link
-          href="/sensors"
-          className="group p-5 rounded-3xl bg-white border border-slate-200 hover:border-sky-500 shadow-xs hover:shadow-md transition-all flex items-center gap-4"
-        >
-          <div className="w-14 h-14 rounded-2xl bg-sky-100 text-sky-800 flex items-center justify-center text-3xl shrink-0 group-hover:scale-110 transition-transform">
-            📡
-          </div>
-          <div className="flex-1">
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
-              {onlineSensors.length} {language === "kn" ? "ಸಕ್ರಿಯ" : language === "hi" ? "सक्रिय" : "Online"}
-            </span>
-            <h4 className="font-black text-slate-900 text-base mt-1 group-hover:text-sky-700 transition-colors">
-              {language === "kn" ? "ಸೆನ್ಸಾರ್‌ಗಳು" : language === "hi" ? "सेंसर" : "Sensors"}
-            </h4>
-          </div>
-          <ArrowRight className="w-5 h-5 text-slate-400 group-hover:text-sky-600 group-hover:translate-x-1 transition-all" />
-        </Link>
-
-        {/* Water History Card */}
-        <Link
-          href="/history"
-          className="group p-5 rounded-3xl bg-white border border-slate-200 hover:border-indigo-500 shadow-xs hover:shadow-md transition-all flex items-center gap-4"
-        >
-          <div className="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-800 flex items-center justify-center text-3xl shrink-0 group-hover:scale-110 transition-transform">
-            📊
-          </div>
-          <div className="flex-1">
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
-              {language === "kn" ? "ದಾಖಲೆಗಳು" : language === "hi" ? "रिकॉर्ड" : "Records"}
-            </span>
-            <h4 className="font-black text-slate-900 text-base mt-1 group-hover:text-indigo-700 transition-colors">
-              {language === "kn" ? "ನೀರಿನ ಇತಿಹಾಸ" : language === "hi" ? "पानी का इतिहास" : "Water History"}
-            </h4>
-          </div>
-          <ArrowRight className="w-5 h-5 text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all" />
-        </Link>
       </div>
     </div>
   );

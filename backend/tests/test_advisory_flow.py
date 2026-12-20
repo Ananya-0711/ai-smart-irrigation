@@ -39,10 +39,30 @@ async def test_advisory_flow_end_to_end(monkeypatch):
 
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
+        reg_resp = await ac.post(
+            "/api/auth/register",
+            json={"name": "Advisory Farmer", "phone": "9876500001", "password": "TestPassword123!"},
+        )
+        if reg_resp.status_code == 409:
+            reg_resp = await ac.post(
+                "/api/auth/login",
+                json={"phone": "9876500001", "password": "TestPassword123!"},
+            )
+        assert reg_resp.status_code in (200, 201)
+        headers = {"Authorization": f"Bearer {reg_resp.json()['token']}"}
+
+        fields_resp = await ac.get("/api/fields", headers=headers)
+        assert fields_resp.status_code == 200
+        fields = fields_resp.json()
+        field_id = fields[0]["id"] if fields else (
+            await ac.post("/api/fields", headers=headers, json={"name": "Test Field", "area": 2.0})
+        ).json()["id"]
+
         resp = await ac.post(
             "/api/sarvam/advisory",
+            headers=headers,
             json={
-                "field_id": "FIELD_01",
+                "field_id": field_id,
                 "language": "en",
                 "query": "Why are my tomato leaves turning yellow?",
             },
@@ -50,7 +70,7 @@ async def test_advisory_flow_end_to_end(monkeypatch):
 
     assert resp.status_code == 200
     data = resp.json()
-    assert data["field_id"] == "FIELD_01"
+    assert data["field_id"] == field_id
     assert data["language"] == "en"
     assert "advisory_text" in data
     word_count = len(data["advisory_text"].split())

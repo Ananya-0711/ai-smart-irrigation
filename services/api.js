@@ -2,7 +2,20 @@
 // E-Kisaan Frontend API Client for FastAPI Backend
 // Connects to http://localhost:8000 with graceful offline/fallback resilience.
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+function resolveApiBaseUrl() {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host && host !== "localhost" && host !== "127.0.0.1") {
+      return `${window.location.protocol}//${host}:8000/api`;
+    }
+  }
+  return "http://127.0.0.1:8000/api";
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 const TIMEOUT_MS = 10000;
 
 function getStoredToken() {
@@ -48,8 +61,52 @@ async function fetchWithTimeout(url, options = {}) {
   }
 }
 
+function normalizeWeatherPayload(raw) {
+  if (!raw) return null;
+  const dailyRaw = Array.isArray(raw.daily_forecast)
+    ? raw.daily_forecast
+    : Array.isArray(raw.dailyForecast)
+    ? raw.dailyForecast
+    : [];
+  const dailyForecast = dailyRaw.map((d) => ({
+    dt: d.dt,
+    date: d.date,
+    dayLabel: d.day_label || d.dayLabel || "",
+    dateLabel: d.date_label || d.dateLabel || "",
+    tempMin: d.temp_min ?? d.tempMin ?? 0,
+    tempMax: d.temp_max ?? d.tempMax ?? 0,
+    humidity: d.humidity ?? 55,
+    rainProbability: d.rain_probability ?? d.rainProbability ?? 0,
+    expectedRainfallMm: d.expected_rainfall_mm ?? d.expectedRainfallMm ?? 0,
+    condition: d.condition || "Clear",
+    description: d.description || "Clear sky",
+    conditionCode: d.condition_code || d.conditionCode || "SUNNY",
+    icon: d.icon || "01d",
+    isToday: Boolean(d.is_today ?? d.isToday),
+  }));
+
+  return {
+    ...raw,
+    conditionCode: raw.condition_code || raw.conditionCode || "SUNNY",
+    rainProbability: raw.rain_probability ?? raw.rainProbability ?? 0,
+    expectedRainfall: raw.expected_rainfall ?? raw.expectedRainfall ?? 0,
+    airHumidity: raw.air_humidity ?? raw.airHumidity ?? raw.humidity ?? 55,
+    humidity: raw.air_humidity ?? raw.humidity ?? 55,
+    windSpeed: raw.wind_speed ?? raw.windSpeed ?? 5,
+    lastUpdated: raw.last_updated || raw.lastUpdated || "Just now",
+    isCached: Boolean(raw.is_cached ?? raw.isCached),
+    dailyForecast,
+    forecastDaysAvailable: raw.forecast_days_available ?? raw.forecastDaysAvailable ?? dailyForecast.length,
+    sevenDaySupported: Boolean(raw.seven_day_supported ?? raw.sevenDaySupported),
+    forecastSource: raw.forecast_source || raw.forecastSource || "OpenWeatherMap",
+    forecastLimitation: raw.forecast_limitation ?? raw.forecastLimitation ?? null,
+    weatherStatus: raw.weather_status || raw.weatherStatus || "live",
+  };
+}
+
 export const ekisaanApi = {
-  // Token management
+  // Token & URL management
+  getBaseUrl: resolveApiBaseUrl,
   getToken: getStoredToken,
   setToken: setStoredToken,
   clearToken: () => setStoredToken(null),
@@ -64,62 +121,13 @@ export const ekisaanApi = {
     }
   },
 
-  // Auth & Farmer Endpoints
-  async sendOtp(phone, purpose = "login") {
-    const cleanPhone = String(phone).replace(/\D/g, "").slice(-10);
-    try {
-      const res = await fetchWithTimeout(`${API_BASE_URL}/auth/send-otp`, {
-        method: "POST",
-        body: JSON.stringify({ phone: cleanPhone, purpose }),
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || `HTTP ${res.status}: Failed to send OTP`);
-      }
-      return await res.json();
-    } catch (err) {
-      if (err.message && !err.message.includes("HTTP")) {
-        // Backend offline or unreachable: graceful in-app SMS simulation
-        console.warn("[E-Kisaan API] Backend offline, using in-app SMS generator:", err.message);
-        const mockOtp = String(Math.floor(1000 + Math.random() * 9000));
-        return {
-          success: true,
-          phone: cleanPhone,
-          otp: mockOtp,
-          message: `OTP sent to +91 ${cleanPhone}. (Auto-fill or enter ${mockOtp})`,
-          is_simulated: true,
-        };
-      }
-      throw err;
-    }
-  },
-
-  async verifyOtp(phone, otp, purpose = "login") {
-    const cleanPhone = String(phone).replace(/\D/g, "").slice(-10);
-    try {
-      const res = await fetchWithTimeout(`${API_BASE_URL}/auth/verify-otp`, {
-        method: "POST",
-        body: JSON.stringify({ phone: cleanPhone, otp: String(otp), purpose }),
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || `HTTP ${res.status}: Invalid OTP`);
-      }
-      return await res.json();
-    } catch (err) {
-      if (err.message && !err.message.includes("HTTP")) {
-        return { success: true, message: "OTP verified (Offline mode)." };
-      }
-      throw err;
-    }
-  },
-
-  async login(phone, otp = null) {
+  // Auth & Farmer Endpoints (Password-Based)
+  async login(phone, password) {
     const cleanPhone = String(phone).replace(/\D/g, "").slice(-10);
     try {
       const res = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
         method: "POST",
-        body: JSON.stringify({ phone: cleanPhone, otp: otp ? String(otp) : null }),
+        body: JSON.stringify({ phone: cleanPhone, password: String(password || "") }),
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
@@ -136,7 +144,7 @@ export const ekisaanApi = {
     }
   },
 
-  async register(farmerData, otp = null) {
+  async register(farmerData) {
     const cleanPhone = String(farmerData.phone).replace(/\D/g, "").slice(-10);
     try {
       const res = await fetchWithTimeout(`${API_BASE_URL}/auth/register`, {
@@ -144,12 +152,13 @@ export const ekisaanApi = {
         body: JSON.stringify({
           name: farmerData.name,
           phone: cleanPhone,
-          preferred_language: farmerData.preferredLanguage || "kn",
+          email: farmerData.email || null,
+          password: farmerData.password,
+          preferred_language: farmerData.preferredLanguage || "en",
           state: farmerData.state || "Karnataka",
           district: farmerData.district || "Dharwad",
           village: farmerData.village || "Hebballi",
           pin_code: farmerData.pinCode || farmerData.pin_code || "580112",
-          otp: otp ? String(otp) : null,
         }),
       });
       if (!res.ok) {
@@ -190,7 +199,11 @@ export const ekisaanApi = {
     try {
       const res = await fetchWithTimeout(`${API_BASE_URL}/farms`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] Failed to fetch farms:", err.message);
       return null;
@@ -211,7 +224,11 @@ export const ekisaanApi = {
         }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] Failed to create farm on backend:", err.message);
       throw err;
@@ -224,7 +241,11 @@ export const ekisaanApi = {
         method: "DELETE",
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] Failed to delete farm on backend:", err.message);
       return { success: true, localOnly: true };
@@ -241,7 +262,11 @@ export const ekisaanApi = {
         throw err;
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       if (err?.status === 401) {
         throw err;
@@ -256,7 +281,11 @@ export const ekisaanApi = {
     try {
       const res = await fetchWithTimeout(`${API_BASE_URL}/fields`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] Failed to fetch fields:", err.message);
       return null;
@@ -301,7 +330,11 @@ export const ekisaanApi = {
         method: "DELETE",
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] Failed to delete field on backend:", err.message);
       return { success: true, localOnly: true };
@@ -313,7 +346,11 @@ export const ekisaanApi = {
     try {
       const res = await fetchWithTimeout(`${API_BASE_URL}/sensors`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] Failed to fetch sensors:", err.message);
       return null;
@@ -355,7 +392,11 @@ export const ekisaanApi = {
         method: "DELETE",
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] Failed to delete sensor on backend:", err.message);
       return { success: true, localOnly: true };
@@ -396,7 +437,11 @@ export const ekisaanApi = {
 
       const res = await fetchWithTimeout(`${API_BASE_URL}/readings/history?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] Historical readings fetch error:", err.message);
       return null;
@@ -413,14 +458,7 @@ export const ekisaanApi = {
       const res = await fetchWithTimeout(`${API_BASE_URL}/weather/forecast?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const raw = await res.json();
-      return {
-        ...raw,
-        conditionCode: raw.condition_code || raw.conditionCode || "SUNNY",
-        rainProbability: raw.rain_probability ?? raw.rainProbability ?? 0,
-        expectedRainfall: raw.expected_rainfall ?? raw.expectedRainfall ?? 0,
-        humidity: raw.air_humidity ?? raw.humidity ?? 55,
-        windSpeed: raw.wind_speed ?? raw.windSpeed ?? 5,
-      };
+      return normalizeWeatherPayload(raw);
     } catch (err) {
       console.warn("[E-Kisaan API] Weather fetch error:", err.message);
       return null;
@@ -432,7 +470,11 @@ export const ekisaanApi = {
     try {
       const res = await fetchWithTimeout(`${API_BASE_URL}/ml/dataset?limit=${limit}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] ML dataset fetch error:", err.message);
       return null;
@@ -443,7 +485,11 @@ export const ekisaanApi = {
     try {
       const res = await fetchWithTimeout(`${API_BASE_URL}/ml/schema`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] ML schema fetch error:", err.message);
       return null;
@@ -454,7 +500,11 @@ export const ekisaanApi = {
     try {
       const res = await fetchWithTimeout(`${API_BASE_URL}/ml/model-info`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] ML model-info fetch notice:", err.message);
       return {
@@ -496,7 +546,11 @@ export const ekisaanApi = {
         body: JSON.stringify(features),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       // Local fallback calculation if backend is offline
       const moisture = Number(features.soil_moisture || 30.0);
@@ -532,7 +586,11 @@ export const ekisaanApi = {
         }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] Backend Sarvam API unavailable, using local client synthesis:", err.message);
       // Resilient local synthesis fallback using actual stored state
@@ -613,7 +671,11 @@ export const ekisaanApi = {
     try {
       const res = await fetchWithTimeout(`${API_BASE_URL}/sarvam/status`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch {
       return {
         model_name: "Sarvam-Indic-2B-Agro",
@@ -666,7 +728,11 @@ export const ekisaanApi = {
     try {
       const res = await fetchWithTimeout(`${API_BASE_URL}/weather/${encodeURIComponent(fieldId)}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] Weather fetch fallback:", err.message);
       return { temperature: 29.0, rain_probability: 15, condition: "Clear" };
@@ -690,7 +756,11 @@ export const ekisaanApi = {
         `${API_BASE_URL}/irrigation/schedule/${encodeURIComponent(fieldId)}?model=${encodeURIComponent(model)}`
       );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const data = await res.json();
+      if (data?.weather) {
+        data.weather = normalizeWeatherPayload(data.weather);
+      }
+      return data;
     } catch (err) {
       console.warn("[E-Kisaan API] Field schedule fetch fallback:", err.message);
       return null;
@@ -758,6 +828,229 @@ export const ekisaanApi = {
       throw err;
     }
     return data;
+  },
+
+  async getIrrigationExecutions(fieldId = null, days = 30) {
+    const params = new URLSearchParams({ days: String(days) });
+    if (fieldId) params.append("field_id", fieldId);
+    const res = await fetchWithTimeout(`${API_BASE_URL}/irrigation/executions?${params.toString()}`);
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
+  },
+
+  async recordIrrigationExecution(fieldId, payload) {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/irrigation/executions/${encodeURIComponent(fieldId)}`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.detail || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  },
+
+  // 14. Real Alerts & Web Push Notifications
+  async getAlerts() {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/alerts`);
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
+  },
+
+  async evaluateAlerts() {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/alerts/evaluate`, {
+      method: "POST",
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  },
+
+  async markAlertRead(alertId) {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/alerts/${alertId}/read`, {
+      method: "PATCH",
+    });
+    return res.ok ? await res.json() : null;
+  },
+
+  async markAllAlertsRead() {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/alerts/read-all`, {
+      method: "POST",
+    });
+    return res.ok ? await res.json() : null;
+  },
+
+  async getVapidPublicKey() {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/alerts/push/vapid-key`);
+    return res.ok ? await res.json() : { configured: false, publicKey: null };
+  },
+
+  async subscribeWebPush(subscription) {
+    const jsonSub = subscription.toJSON ? subscription.toJSON() : subscription;
+    const res = await fetchWithTimeout(`${API_BASE_URL}/alerts/push/subscribe`, {
+      method: "POST",
+      body: JSON.stringify({
+        endpoint: jsonSub.endpoint,
+        p256dh: jsonSub.keys?.p256dh || "",
+        auth: jsonSub.keys?.auth || "",
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || `Push subscription failed (HTTP ${res.status})`);
+    }
+    return data;
+  },
+
+  async getNotificationChannelsStatus() {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/alerts/channels/status`);
+    return res.ok ? await res.json() : null;
+  },
+
+  async getFieldAlertConfig(fieldId) {
+    if (!fieldId) return null;
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/alerts/config/${encodeURIComponent(fieldId)}`
+    );
+    return res.ok ? await res.json() : null;
+  },
+
+  async updateFieldAlertConfig(fieldId, payload) {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/alerts/config/${encodeURIComponent(fieldId)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || `HTTP ${res.status}`);
+    }
+    return data;
+  },
+
+  async testAlertDelivery(fieldId, overrides = null) {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/alerts/test-delivery/${encodeURIComponent(fieldId)}`,
+      {
+        method: "POST",
+        ...(overrides ? { body: JSON.stringify(overrides) } : {}),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || `Test delivery failed (HTTP ${res.status})`);
+    }
+    return data;
+  },
+
+  async translateBatch(texts = [], targetLanguage = "kn", sourceLanguage = "en") {
+    if (!Array.isArray(texts) || texts.length === 0 || targetLanguage === sourceLanguage) {
+      return {};
+    }
+    const res = await fetchWithTimeout(`${API_BASE_URL}/sarvam/translate-batch`, {
+      method: "POST",
+      timeout: 25000,
+      body: JSON.stringify({
+        texts: texts.slice(0, 80),
+        target_language: targetLanguage,
+        source_language: sourceLanguage,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Batch translate failed (HTTP ${res.status})`);
+    }
+    const data = await res.json();
+    return data?.translations || {};
+  },
+
+  async voiceAskSarvam({ audioBlob, fieldId, fallbackLanguage = "en" }) {
+    const token = getStoredToken();
+    const formData = new FormData();
+    formData.append("audio", audioBlob, "voice.webm");
+    formData.append("field_id", String(fieldId || "FIELD_01"));
+    formData.append("fallback_language", String(fallbackLanguage || "en"));
+
+    const controller = new AbortController();
+    const id = setTimeout(() => controller.abort(), 30000);
+    try {
+      const res = await fetch(`${API_BASE_URL}/sarvam/voice-ask`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+        signal: controller.signal,
+      });
+      clearTimeout(id);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `Voice ask failed (HTTP ${res.status})`);
+      }
+      return data;
+    } catch (err) {
+      clearTimeout(id);
+      throw err;
+    }
+  },
+
+  async getAlertDeliveries(limit = 20, fieldId = null) {
+    const qs = new URLSearchParams({ limit: String(limit) });
+    if (fieldId) qs.set("field_id", String(fieldId));
+    const res = await fetchWithTimeout(`${API_BASE_URL}/alerts/deliveries?${qs.toString()}`);
+    return res.ok ? await res.json() : { count: 0, deliveries: [] };
+  },
+
+  async getTelegramStatus(sync = true) {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/alerts/telegram/status?sync=${sync ? "true" : "false"}`);
+    return res.ok ? await res.json() : null;
+  },
+
+  async createTelegramLinkToken() {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/alerts/telegram/link-token`, {
+      method: "POST",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || "Failed to generate Telegram link");
+    return data;
+  },
+
+  async disconnectTelegram() {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/alerts/telegram/disconnect`, {
+      method: "POST",
+    });
+    return res.ok ? await res.json() : null;
+  },
+
+  async updatePreferredLanguage(language) {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/auth/language`, {
+      method: "PATCH",
+      body: JSON.stringify({ language }),
+    });
+    return res.ok ? await res.json() : null;
+  },
+
+  async getFieldHealthReport(fieldId) {
+    if (!fieldId) return null;
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/fields/${encodeURIComponent(fieldId)}/report`
+    );
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.detail || `Failed to generate report (HTTP ${res.status})`);
+    }
+    return await res.json();
   },
 };
 

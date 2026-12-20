@@ -1,0 +1,417 @@
+{
+  "model": "mayura:v1",
+  "en": {
+    "landing": {
+      "navProduct": "Product",
+      "navBenefits": "Benefits",
+      "navHowItWorks": "How It Works",
+      "navResources": "Resources",
+      "signIn": "Sign In",
+      "goToDashboard": "Go to Dashboard",
+      "heroTitle": "Grow Smarter with E-Kisaan",
+      "heroSubtitle": "AI-powered insights and timely alerts for every field.",
+      "heroPrimaryCta": "Start Farming Smarter",
+      "heroSecondaryCta": "See How It Works",
+      "highlights": [
+        {
+          "title": "24/7 Monitoring",
+          "desc": "Keep an eye on your fields, anytime, anywhere."
+        },
+        {
+          "title": "Real-Time Alerts",
+          "desc": "Get timely, actionable irrigation and crop alerts."
+        },
+        {
+          "title": "Multilingual Support",
+          "desc": "Use E-Kisaan in English, Hindi and Kannada."
+        }
+      ],
+      "productLabel": "OUR PRODUCT",
+      "productHeading": "A Complete Smart Farming Assistant",
+      "productDesc": "From field data to action, everything you need to grow better.",
+      "features": [
+        {
+          "title": "Real-Time Sensor Data",
+          "desc": "Monitor soil moisture, temperature, humidity and field conditions through connected IoT sensors."
+        },
+        {
+          "title": "Weather Intelligence",
+          "desc": "Access localized weather forecasts and rainfall insights to plan irrigation effectively."
+        },
+        {
+          "title": "Crop Recommendations",
+          "desc": "Receive AI-powered, crop-specific recommendations for irrigation and field care."
+        },
+        {
+          "title": "Intelligent Irrigation Scheduling",
+          "desc": "Convert ML predictions into actionable, time-slotted irrigation plans using XGBoost and LSTM models."
+        },
+        {
+          "title": "Farmer Notifications",
+          "desc": "Receive timely notifications through Telegram, Web Push and email, with SMS integration available subject to provider configuration."
+        },
+        {
+          "title": "Crop Health Reports",
+          "desc": "Understand field conditions through crop health assessments and downloadable reports."
+        }
+      ],
+      "howLabel": "HOW IT WORKS",
+      "howHeading": "Four Simple Steps to Smarter Farming",
+      "steps": [
+        {
+          "title": "Register and Add Your Farm",
+          "desc": "Create your account and add your farm, crops, and field details."
+        },
+        {
+          "title": "Connect Sensors and Monitor Fields",
+          "desc": "Link your soil sensors and view live moisture and weather updates."
+        },
+        {
+          "title": "Receive AI-Powered Irrigation Recommendations",
+          "desc": "Get clear, crop-specific watering schedules built from sensor and weather data."
+        },
+        {
+          "title": "Take Action and Receive Timely Alerts",
+          "desc": "Irrigate at the right time and get instant alerts on Telegram, Web Push, and email."
+        }
+      ],
+      "benefitsLabel": "WHY E-KISAAN",
+      "benefitsHeading": "Built for Practical Farm Decisions",
+      "benefits": [
+        {
+          "title": "Efficient water management",
+          "desc": "Schedule irrigation around real soil moisture and rainfall forecasts."
+        },
+        {
+          "title": "Reduced unnecessary irrigation",
+          "desc": "Avoid watering when soil moisture is already adequate or rain is expected."
+        },
+        {
+          "title": "Better crop monitoring",
+          "desc": "Track soil health, growth stages, and sensor status in one place."
+        },
+        {
+          "title": "Informed farming decisions",
+          "desc": "Combine field telemetry, weather, and ML guidance before acting."
+        },
+        {
+          "title": "Timely awareness of field conditions",
+          "desc": "Spot drought risk, waterlogging, heat stress, and sensor issues early."
+        },
+        {
+          "title": "Accessible multilingual technology",
+          "desc": "Navigate and hear farm advice in English, Hindi, and Kannada."
+        }
+      ],
+      "ctaHeading": "Smarter Irrigation. Healthier Crops. A Better Tomorrow.",
+      "ctaButton": "Get Started with E-Kisaan",
+      "footerDesc": "AI-powered smart irrigation, predictive water management, and multilingual crop advisory built for smallholder farmers.",
+      "footerProduct": "Product",
+      "footerLanguage": "Language",
+      "copyright": "© 2026 E-Kisaan Smart Irrigation. All rights reserved."
+    },
+    "authUI": {
+      "signInHeading": "Sign In",
+      "signInSub": "Welcome back! Continue to your farm.",
+      "createHeading": "Create Account",
+      "createSub": "Start your smart farming journey.",
+      "fullName": "Full Name",
+      "fullNamePlaceholder": "Enter your full name",
+      "mobileNumber": "Registered Mobile Number",
+      "mobilePlaceholder": "10-digit mobile number",
+      "emailOptional": "Email Address (Optional)",
+      "emailPlaceholder": "farmer@example.com",
+      "password": "Password",
+      "passwordPlaceholder": "Enter your password",
+      "confirmPassword": "Confirm Password",
+      "confirmPasswordPlaceholder": "Re-enter your password",
+      "preferredLanguage": "Preferred Language",
+      "passwordHint": "Use at least 8 characters.",
+      "signInBtn": "Sign In",
+      "signingInBtn": "Signing In...",
+      "createBtn": "Create Account",
+      "creatingBtn": "Creating Account...",
+      "createNewLink": "Create a new account",
+      "alreadyHaveLink": "Already have an account? Sign In",
+      "backToHome": "Back to Home",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password"
+    }
+  },
+  "hi": {
+    "landing": {
+      "navProduct": "उत्पाद",
+      "navBenefits": "लाभ",
+      "navHowItWorks": "यह कैसे काम करता है",
+      "navResources": "संसाधन",
+      "signIn": "साइन इन करें",
+      "goToDashboard": "डैशबोर्ड पर जाइए।",
+      "heroTitle": "अधिक सुचारु रूप से विकसित हो E-Kisaan के साथ",
+      "heroSubtitle": "प्रत्येक क्षेत्र के लिए AI-powered अंतर्दृष्टि और समय पर अलर्ट।",
+      "heroPrimaryCta": "बेहतर तरीके से खेती करना शुरू करें",
+      "heroSecondaryCta": "यह कैसे काम करता है, यह देखें।",
+      "highlights": [
+        {
+          "title": "24/7 निगरानी",
+          "desc": "आप अपने खेतों पर, किसी भी समय, कहीं भी, निहारना।"
+        },
+        {
+          "title": "वास्तविक समय सूचना",
+          "desc": "समय पर सिंचाई और फसल संबंधी सूचनाएं प्राप्त करें।"
+        },
+        {
+          "title": "बहुभाषा समर्थन",
+          "desc": "अंग्रेजी, हिंदी और कन्नड़ में E-Kisaan का प्रयोग करें।"
+        }
+      ],
+      "productLabel": "हमारा उत्पाद",
+      "productHeading": "एक सम्पूर्ण स्मार्ट कृषि सहायक",
+      "productDesc": "क्षेत्र के आँकड़ों से लेकर कार्रवाई तक, जो आपको बेहतर विकास करने के लिए आवश्यक है।",
+      "features": [
+        {
+          "title": "वास्तविक समय संवेदक डेटा",
+          "desc": "मॉनिटर IoT सेंसर के माध्यम से मिट्टी की नमी, तापमान, आर्द्रता और क्षेत्र की स्थितियों पर नज़र रखता है।"
+        },
+        {
+          "title": "मौसम सम्बन्धी सूचना",
+          "desc": "स्थानीय मौसम पूर्वानुमान और वर्षा अंतर्दृष्टि प्राप्त करके सिंचाई की योजना बनाएँ।"
+        },
+        {
+          "title": "फसल सलाह",
+          "desc": "सिंचाई और क्षेत्र देखभाल के लिए एआई-संचालित फसल-विशिष्ट सुझाव प्राप्त करें।"
+        },
+        {
+          "title": "बुद्धिमान सिंचाई कार्यक्रम",
+          "desc": "XGBoost और LSTM मॉडलों का उपयोग करके ML भविष्यवाणियों को क्रियाशील, समय-विभाजित सिंचाई योजनाओं में परिवर्तित करें।"
+        },
+        {
+          "title": "किसान सूचनाएँ",
+          "desc": "प्रदाता विन्यास के अधीन एस.एम.एस. एकीकरण के साथ Telegram, Web Push और ईमेल के माध्यम से समय पर सूचनाएं प्राप्त करें।"
+        },
+        {
+          "title": "फसल स्वास्थ्य रिपोर्ट",
+          "desc": "फसल स्वास्थ्य आकलन और डाउनलोड करने योग्य रिपोर्ट के माध्यम से क्षेत्र की स्थितियों को समझें।"
+        }
+      ],
+      "howLabel": "यह कैसे काम करता है",
+      "howHeading": "चार सरल कदम स्मार्ट खेती के लिए",
+      "steps": [
+        {
+          "title": "पंजीकरण करें और अपना खेत जोड़ें।",
+          "desc": "अपना खाता बनाइए और अपने खेत, फसलों और खेत के विवरण जोड़िए।"
+        },
+        {
+          "title": "सेंसरों को जोड़ें और क्षेत्रों की निगरानी करें।",
+          "desc": "अपने मृदा सेंसरों को जोड़ें और लाइव नमी और मौसम के अपडेट देखें।"
+        },
+        {
+          "title": "कृत्रिम बुद्धिमत्ता द्वारा संचालित सिंचाई सुझाव प्राप्त करें।",
+          "desc": "स्पष्ट रहें, सेंसर और मौसम के आंकड़ों से निर्मित फसल-विशिष्ट पानी देने के कार्यक्रम प्राप्त करें।"
+        },
+        {
+          "title": "आप कार्यवाही करें और समय पर सूचनाएं प्राप्त करें।",
+          "desc": "सही समय पर सिंचाई करें और Telegram, Web Push और ईमेल पर तत्काल चेतावनियाँ प्राप्त करें।"
+        }
+      ],
+      "benefitsLabel": "ई-किसाँ क्यों",
+      "benefitsHeading": "निर्मित व्यावहारिक खेत निर्णयों के लिए",
+      "benefits": [
+        {
+          "title": "कुशल जल प्रबंधन",
+          "desc": "मिट्टी की वास्तविक नमी और वर्षा पूर्वानुमान के आधार पर समय-सारणी के अनुसार सिंचाई करें।"
+        },
+        {
+          "title": "अनावश्यक सिंचाई कम करना",
+          "desc": "जब मिट्टी में नमी पहले से ही पर्याप्त हो या बारिश होने की संभावना हो तब पानी देने से बचें।"
+        },
+        {
+          "title": "बेहतर फसल निगरानी",
+          "desc": "मृदा स्वास्थ्य, विकास चरणों, और संवेदक की स्थिति को एक स्थान पर ट्रैक करें।"
+        },
+        {
+          "title": "सूचित कृषि निर्णय",
+          "desc": "कार्य करने से पहले क्षेत्र टेलीमेट्री, मौसम और एम.एल. मार्गदर्शन को जोड़ें।"
+        },
+        {
+          "title": "क्षेत्र की परिस्थितियों का समय पर ज्ञान",
+          "desc": "सूखे की आशंका, जलभराव, गर्मी से तनाव और सेंसर संबंधी समस्याएं जल्दी सामने आ जाती हैं।"
+        },
+        {
+          "title": "बहुभाषी प्रौद्योगिकी",
+          "desc": "अंग्रेजी, हिंदी और कन्नड़ में कृषि सलाह सुनें और प्राप्त करें।"
+        }
+      ],
+      "ctaHeading": "अधिक कुशल सिंचाई। स्वस्थ फसलें। एक बेहतर कल।",
+      "ctaButton": "आरंभ करें E-Kisaan से।",
+      "footerDesc": "एआई-संचालित स्मार्ट सिंचाई, पूर्वानुमानित जल प्रबंधन और बहुभाषी फसल परामर्श छोटे किसानों के लिए निर्मित हैं।",
+      "footerProduct": "उत्पाद",
+      "footerLanguage": "भाषा",
+      "copyright": "© 2026 E-Kisaan स्मार्ट सिंचाई। सभी अधिकार सुरक्षित हैं।"
+    },
+    "authUI": {
+      "signInHeading": "साइन इन करें",
+      "signInSub": "वापस स्वागत है! आप अपना खेत जारी रखें।",
+      "createHeading": "खाता बनाइए",
+      "createSub": "अपनी स्मार्ट खेती की यात्रा आरंभ करें।",
+      "fullName": "पूर्ण नाम",
+      "fullNamePlaceholder": "अपना पूरा नाम दर्ज करें।",
+      "mobileNumber": "पंजीकृत मोबाइल नंबर",
+      "mobilePlaceholder": "दस अंकों वाला मोबाइल नंबर",
+      "emailOptional": "ईमेल पता (वैकल्पिक)",
+      "emailPlaceholder": "farmer@example.com",
+      "password": "पासवर्ड",
+      "passwordPlaceholder": "अपना पासवर्ड दर्ज करें।",
+      "confirmPassword": "पासवर्ड पुष्टि करें।",
+      "confirmPasswordPlaceholder": "अपना पासवर्ड पुनः दर्ज करें।",
+      "preferredLanguage": "पसंदीदा भाषा",
+      "passwordHint": "कम से कम 8 वर्णों का प्रयोग कीजिए।",
+      "signInBtn": "साइन इन करें",
+      "signingInBtn": "साइन इन...",
+      "createBtn": "खाता बनाइए",
+      "creatingBtn": "खाता बना रहा हूँ...",
+      "createNewLink": "नया खाता बनाइए।",
+      "alreadyHaveLink": "क्या आपका कोई खाता पहले से ही है? साइन इन करें",
+      "backToHome": "गृह पृष्ठ",
+      "showPassword": "पासवर्ड दिखाएँ",
+      "hidePassword": "पासवर्ड छिपाना"
+    }
+  },
+  "kn": {
+    "landing": {
+      "navProduct": "ಉತ್ಪನ್ನ",
+      "navBenefits": "ಲಾಭಗಳು",
+      "navHowItWorks": "ಅದು ಹೇಗೆ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ:",
+      "navResources": "ಸಂಪನ್ಮೂಲ",
+      "signIn": "ಲಾಗಿನ್ ಮಾಡಿ",
+      "goToDashboard": "Dashboard-ಗೆ ಹೋಗಿ",
+      "heroTitle": "ಬೆಳೆಸಿಕೊಳ್ಳಿ ಸ್ಮಾರ್ಟರ್ ಜೊತೆಗೆ E-Kisaan",
+      "heroSubtitle": "AI-ಚಾಲಿತ ಒಳನೋಟಗಳು ಮತ್ತು ಪ್ರತಿಯೊಂದು ಕ್ಷೇತ್ರಕ್ಕೂ ಸಕಾಲದಲ್ಲಿ ಎಚ್ಚರಿಕೆಗಳು.",
+      "heroPrimaryCta": "ಹೆಚ್ಚು ಬುದ್ಧಿವಂತಿಕೆಯಿಂದ ಕೃಷಿ ಮಾಡಲು ಪ್ರಾರಂಭಿಸಿ.",
+      "heroSecondaryCta": "ಹೇಗೆ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ ಎಂದು ನೋಡಿ.",
+      "highlights": [
+        {
+          "title": "24/7 ಮೇಲ್ವಿಚಾರಣೆ",
+          "desc": "ನಿಮ್ಮ ಹೊಲಗಳ ಮೇಲೆ ಸದಾ ಗಮನವಿಡಿ, ಎಲ್ಲಿ ಬೇಕಾದರೂ."
+        },
+        {
+          "title": "ನೈಜ-ಸಮಯದ ಎಚ್ಚರಿಕೆಗಳು",
+          "desc": "ಸಕಾಲದಲ್ಲಿ, ಕಾರ್ಯಸಾಧ್ಯವಾದ ನೀರಾವರಿ ಮತ್ತು ಬೆಳೆಗಳ ಅಧಿಸೂಚನೆಗಳನ್ನು ಪಡೆಯಿರಿ."
+        },
+        {
+          "title": "ಬಹುಭಾಷಾ ಬೆಂಬಲ",
+          "desc": "ಇಂಗ್ಲಿಷ್, ಹಿಂದಿ ಮತ್ತು ಕನ್ನಡದಲ್ಲಿ E-Kisaan ಬಳಸಿ."
+        }
+      ],
+      "productLabel": "ನಮ್ಮ ಉತ್ಪನ್ನ",
+      "productHeading": "ಸಂಪೂರ್ಣ ಸ್ಮಾರ್ಟ್ ಕೃಷಿ ಸಹಾಯಕ",
+      "productDesc": "ಕ್ಷೇತ್ರದ ದತ್ತಾಂಶದಿಂದ ಕ್ರಿಯೆಯವರೆಗೆ, ಉತ್ತಮ ಬೆಳವಣಿಗೆಗೆ ಅಗತ್ಯವಿರುವ ಎಲ್ಲವೂ ಇದರಲ್ಲಿರುತ್ತದೆ.",
+      "features": [
+        {
+          "title": "ನೈಜ-ಸಮಯದ ಸಂವೇದಕ ದತ್ತಾಂಶ",
+          "desc": "ಸಂಪರ್ಕಿತ IoT ಸಂವೇದಕಗಳ ಮೂಲಕ ಮಣ್ಣಿನ ತೇವಾಂಶ, ತಾಪಮಾನ, ಆರ್ದ್ರತೆ ಮತ್ತು ಕ್ಷೇತ್ರದ ಪರಿಸ್ಥಿತಿಗಳನ್ನು ಮೇಲ್ವಿಚಾರಣೆ ಮಾಡಿ."
+        },
+        {
+          "title": "ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ",
+          "desc": "ಸ್ಥಳೀಯ ಹವಾಮಾನ ಮುನ್ಸೂಚನೆಗಳು ಮತ್ತು ಮಳೆಯ ಒಳನೋಟಗಳನ್ನು ಪಡೆದು ನೀರಾವರಿಯನ್ನು ಪರಿಣಾಮಕಾರಿಯಾಗಿ ಯೋಜಿಸಿ."
+        },
+        {
+          "title": "ಬೆಳೆ ಶಿಫಾರಸುಗಳು",
+          "desc": "ನೀರಾವರಿ ಮತ್ತು ಕ್ಷೇತ್ರ ಆರೈಕೆಗಾಗಿ AI-ಚಾಲಿತ, ಬೆಳೆ-ನಿರ್ದಿಷ್ಟ ಶಿಫಾರಸುಗಳನ್ನು ಪಡೆಯಿರಿ."
+        },
+        {
+          "title": "ಬುದ್ಧಿವಂತ ನೀರಾವರಿ ಯೋಜನೆ",
+          "desc": "XGBoost ಮತ್ತು LSTM ಮಾದರಿಗಳನ್ನು ಬಳಸಿಕೊಂಡು ML ಮುನ್ಸೂಚನೆಗಳನ್ನು ಕ್ರಿಯಾತ್ಮಕ, ಸಮಯ-ವಿಭಾಗಿತ ನೀರಾವರಿ ಯೋಜನೆಗಳಾಗಿ ಪರಿವರ್ತಿಸಿ."
+        },
+        {
+          "title": "ರೈತರ ಅಧಿಸೂಚನೆಗಳು",
+          "desc": "Telegram , Web Push ಮತ್ತು ಇಮೇಲ್ ಮೂಲಕ ಸಕಾಲದಲ್ಲಿ ಅಧಿಸೂಚನೆಗಳನ್ನು ಸ್ವೀಕರಿಸಿ, ಪೂರೈಕೆದಾರರ ಸಂರಚನೆಯನ್ನು ಅವಲಂಬಿಸಿ SMS ಏಕೀಕರಣ ಲಭ್ಯವಿದೆ."
+        },
+        {
+          "title": "ಬೆಳೆ ಆರೋಗ್ಯ ವರದಿಗಳು",
+          "desc": "ಬೆಳೆ ಆರೋಗ್ಯ ಮೌಲ್ಯಮಾಪನಗಳು ಮತ್ತು ಡೌನ್ಲೋಡ್ ಮಾಡಬಹುದಾದ ವರದಿಗಳ ಮೂಲಕ ಕ್ಷೇತ್ರದ ಪರಿಸ್ಥಿತಿಗಳನ್ನು ಅರ್ಥಮಾಡಿಕೊಳ್ಳಿ."
+        }
+      ],
+      "howLabel": "ಅದು ಹೇಗೆ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ:",
+      "howHeading": "ನಾಲ್ಕು ಸರಳ ಹಂತಗಳು ಸ್ಮಾರ್ಟರ್ ಕೃಷಿಗೆ",
+      "steps": [
+        {
+          "title": "ನೋಂದಣಿ ಮಾಡಿ ಮತ್ತು ನಿಮ್ಮ ತೋಟವನ್ನು ಸೇರಿಸಿ.",
+          "desc": "ನಿಮ್ಮ ಖಾತೆಯನ್ನು ರಚಿಸಿ, ನಿಮ್ಮ ಕೃಷಿ, ಬೆಳೆಗಳು ಮತ್ತು ಕ್ಷೇತ್ರದ ವಿವರಗಳನ್ನು ಸೇರಿಸಿ."
+        },
+        {
+          "title": "ಸಂವೇದಕಗಳನ್ನು ಸಂಪರ್ಕಿಸಿ ಮತ್ತು ಕ್ಷೇತ್ರಗಳನ್ನು ಮೇಲ್ವಿಚಾರಣೆ ಮಾಡಿ.",
+          "desc": "ನಿಮ್ಮ ಮಣ್ಣಿನ ಸಂವೇದಕಗಳನ್ನು ಸಂಪರ್ಕಿಸಿ ಮತ್ತು ತೇವಾಂಶ ಮತ್ತು ಹವಾಮಾನದ ಲೈವ್ ನವೀಕರಣಗಳನ್ನು ವೀಕ್ಷಿಸಿ."
+        },
+        {
+          "title": "ಕೃತಕ ಬುದ್ಧಿಮತ್ತೆ-ಚಾಲಿತ ನೀರಾವರಿ ಶಿಫಾರಸುಗಳನ್ನು ಪಡೆಯಿರಿ.",
+          "desc": "ಸ್ಪಷ್ಟಪಡಿಸಿ, ಸಂವೇದಕ ಮತ್ತು ಹವಾಮಾನ ದತ್ತಾಂಶದಿಂದ ನಿರ್ಮಿಸಲಾಗಿರುವ ಚಿತ್ರೀಕರಣಕ್ಕೆ ನಿರ್ದಿಷ್ಟವಾದ ನೀರಿನ ವೇಳಾಪಟ್ಟಿಯನ್ನು ಪಡೆಯಿರಿ."
+        },
+        {
+          "title": "ಕ್ರಮ ತೆಗೆದುಕೊಂಡರೆ ಸಮಯೋಚಿತ ಎಚ್ಚರಿಕೆಗಳು ದೊರೆಯುತ್ತವೆ.",
+          "desc": "ಸರಿಯಾದ ಸಮಯದಲ್ಲಿ ನೀರಾವರಿ ಮಾಡಿ ಮತ್ತು Telegram, Web Push, ಮತ್ತು ಇಮೇಲ್ ಮೂಲಕ ತಕ್ಷಣದ ಎಚ್ಚರಿಕೆಗಳನ್ನು ಪಡೆಯಿರಿ."
+        }
+      ],
+      "benefitsLabel": "ಇ-ಕಿసాన్ ಏಕೆ?",
+      "benefitsHeading": "ಪಠ್ಯ: ಪ್ರಾಯೋಗಿಕ ಕೃಷಿ ನಿರ್ಧಾರಗಳಿಗಾಗಿ",
+      "benefits": [
+        {
+          "title": "ದಕ್ಷ ಜಲ ನಿರ್ವಹಣೆ",
+          "desc": "ಮಣ್ಣಿನ ತೇವಾಂಶ ಮತ್ತು ಮಳೆಯ ಮುನ್ಸೂಚನೆಗಳ ಆಧಾರದ ಮೇಲೆ ವೇಳಾಪಟ್ಟಿಯಂತೆ ನೀರಾವರಿ ಮಾಡಿ."
+        },
+        {
+          "title": "ಅನಗತ್ಯ ನೀರಾವರಿ ಕಡಿಮೆ ಮಾಡುವುದು",
+          "desc": "ಮಣ್ಣಿನ ತೇವಾಂಶವು ಈಗಾಗಲೇ ಸಾಕಷ್ಟಿದ್ದಾಗ ಅಥವಾ ಮಳೆಯ ನಿರೀಕ್ಷೆಯಿದ್ದಾಗ ನೀರುಣಿಸುವುದನ್ನು ತಪ್ಪಿಸಿ."
+        },
+        {
+          "title": "ಉತ್ತಮ ಬೆಳೆ ಮೇಲ್ವಿಚಾರಣೆ",
+          "desc": "ಮಣ್ಣಿನ ಆರೋಗ್ಯ, ಬೆಳವಣಿಗೆಯ ಹಂತಗಳು ಮತ್ತು ಸಂವೇದಕದ ಸ್ಥಿತಿಯನ್ನು ಒಂದೇ ಸ್ಥಳದಲ್ಲಿ ಗಮನಿಸಿ."
+        },
+        {
+          "title": "ಮಾಹಿತಿ ಆಧಾರಿತ ಕೃಷಿ ನಿರ್ಧಾರಗಳು",
+          "desc": "ಕ್ರಿಯೆ ಮಾಡುವ ಮೊದಲು ಫೀಲ್ಡ್ ಟೆಲಿಮೆಟ್ರಿ, ಹವಾಮಾನ ಮತ್ತು ಎಂ.ಎಲ್. ಮಾರ್ಗದರ್ಶನವನ್ನು ಒಟ್ಟುಗೂಡಿಸಿ."
+        },
+        {
+          "title": "ಕ್ಷೇತ್ರದ ಪರಿಸ್ಥಿತಿಗಳ ಬಗ್ಗೆ ಸಕಾಲದಲ್ಲಿ ಅರಿವು",
+          "desc": "ಬರಗಾಲದ ಅಪಾಯ, ನೀರಿನ ನಿಕ್ಷೇಪ, ಶಾಖದ ಒತ್ತಡ ಮತ್ತು ಸಂವೇದಕಗಳ ಸಮಸ್ಯೆಗಳು ಮುಂಚಿತವಾಗಿ ಕಾಣಿಸಿಕೊಳ್ಳುತ್ತವೆ."
+        },
+        {
+          "title": "ಬಹುಭಾಷಾ ತಂತ್ರಜ್ಞಾನ",
+          "desc": "ಇಂಗ್ಲಿಷ್, ಹಿಂದಿ ಮತ್ತು ಕನ್ನಡದಲ್ಲಿ ಕೃಷಿ ಸಲಹೆಗಳನ್ನು ಕೇಳಿ ಮತ್ತು ನ್ಯಾವಿಗೇಟ್ ಮಾಡಿ."
+        }
+      ],
+      "ctaHeading": "ಸ್ಮಾರ್ಟರ್ ಇರ್ರಿಗೇಷನ್. ಆರೋಗ್ಯಕರ ಬೆಳೆಗಳು. ಒಂದು ಉತ್ತಮ ನಾಳೆ.",
+      "ctaButton": "ಪಠ್ಯ: E-Kisaan ನೊಂದಿಗೆ ಆರಂಭಿಸಿ",
+      "footerDesc": "AI-powered ಸ್ಮಾರ್ಟ್ ನೀರಾವರಿ, ಮುನ್ಸೂಚಕ ನೀರಿನ ನಿರ್ವಹಣೆ, ಮತ್ತು ಬಹುಭಾಷಾ ಬೆಳೆ ಸಲಹೆ ಸಣ್ಣ ರೈತರಿಗಾಗಿ ವಿನ್ಯಾಸಗೊಳಿಸಲಾಗಿದೆ.",
+      "footerProduct": "ಉತ್ಪನ್ನ",
+      "footerLanguage": "ಭಾಷೆ",
+      "copyright": "ಪಠ್ಯ: E-Kisaan ಸ್ಮಾರ್ಟ್ ನೀರಾವರಿ. ಎಲ್ಲಾ ಹಕ್ಕುಗಳೂ ಕಾಯ್ದಿರಿಸಲಾಗಿದೆ."
+    },
+    "authUI": {
+      "signInHeading": "ಲಾಗಿನ್ ಮಾಡಿ",
+      "signInSub": "ಮತ್ತೆ ಸ್ವಾಗತ! ನಿಮ್ಮ ಕೃಷಿಯನ್ನು ಮುಂದುವರಿಸಿ.",
+      "createHeading": "ಖಾತೆಯನ್ನು ರಚಿಸಿ",
+      "createSub": "ನಿಮ್ಮ ಸ್ಮಾರ್ಟ್ ಕೃಷಿ ಪ್ರಯಾಣವನ್ನು ಪ್ರಾರಂಭಿಸಿ.",
+      "fullName": "ಪೂರ್ಣ ಹೆಸರು",
+      "fullNamePlaceholder": "ನಿಮ್ಮ ಪೂರ್ಣ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.",
+      "mobileNumber": "ನೋಂದಾಯಿತ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ",
+      "mobilePlaceholder": "ಹತ್ತು ಅಂಕಿಗಳ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ",
+      "emailOptional": "ಇಮೇಲ್ ವಿಳಾಸ (ಐಚ್ಛಿಕ)",
+      "emailPlaceholder": "farmer@example.com",
+      "password": "ಪಾಸ್‌ವರ್ಡ್",
+      "passwordPlaceholder": "ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್‌ಅನ್ನು ನಮೂದಿಸಿ.",
+      "confirmPassword": "ಪಾಸ್‌ವರ್ಡ್‌ ದೃಢೀಕರಿಸಿ",
+      "confirmPasswordPlaceholder": "ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್‌ ಅನ್ನು ಪುನಃ ನಮೂದಿಸಿ.",
+      "preferredLanguage": "ಆದ್ಯತೆಯ ಭಾಷೆ",
+      "passwordHint": "ಕನಿಷ್ಠ 8 ಅಕ್ಷರಗಳನ್ನು ಬಳಸಿ.",
+      "signInBtn": "ಲಾಗಿನ್ ಮಾಡಿ",
+      "signingInBtn": "ಸಹಿ ಹಾಕುತ್ತಿದ್ದೇನೆ...",
+      "createBtn": "ಖಾತೆಯನ್ನು ರಚಿಸಿ",
+      "creatingBtn": "ಖಾತೆಯನ್ನು ರಚಿಸಲಾಗುತ್ತಿದೆ...",
+      "createNewLink": "ಹೊಸ ಖಾತೆಯನ್ನು ರಚಿಸಿ.",
+      "alreadyHaveLink": "ಈಗಾಗಲೇ ಖಾತೆ ಇದೆಯೇ? ಲಾಗಿನ್ ಮಾಡಿ",
+      "backToHome": "పుట:",
+      "showPassword": "ಪಾಸ್‌ವರ್ಡ್‌ ತೋರಿಸು",
+      "hidePassword": "ಗುಪ್ತಪದ ಮರೆಮಾಡುವುದು"
+    }
+  }
+}

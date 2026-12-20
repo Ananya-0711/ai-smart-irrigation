@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import MobileBottomNav from "./MobileBottomNav";
+import FloatingSarvamAssistant from "./FloatingSarvamAssistant";
 import { useApp } from "@/context/AppContext";
 import { ekisaanApi } from "@/services/api";
 
@@ -33,11 +34,11 @@ export default function AppShell({ children }) {
     if (!isMounted) return;
 
     if (!isAuthOrLandingPage && !hasValidSession) {
-      router.push("/");
+      router.push("/login");
     } else if (
       isAuthOrLandingPage &&
       hasValidSession &&
-      (pathname === "/" || pathname === "/login")
+      (pathname === "/login" || pathname === "/register")
     ) {
       router.push("/dashboard");
     }
@@ -67,12 +68,15 @@ export default function AppShell({ children }) {
         <Header />
 
         {/* Dynamic Page Content */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-24 md:pb-10">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-24 md:pb-8">
           {children}
         </main>
 
         {/* Mobile Bottom Navigation */}
         <MobileBottomNav />
+
+        {/* Global Floating AI Assistant (Authenticated Farmer Pages Only) */}
+        <FloatingSarvamAssistant />
       </div>
     </div>
   );

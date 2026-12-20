@@ -1,12 +1,14 @@
 {
   "model_name": "E-Kisaan Smart Irrigation Tri-Model Pipeline (Random Forest, XGBoost & PyTorch LSTM)",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "active_model": "XGBoost (Extreme Gradient Boosting)",
-  "champion_model": "Random Forest",
-  "trained_at": "2026-11-27T13:20:24.834370",
+  "champion_model": "XGBoost",
+  "evaluation_type": "synthetic_and_augmented",
+  "evaluation_note": "Evaluated with chronological split on augmented/synthetic threshold-labeled sequences; high synthetic accuracy reflects deterministic agronomic rules, not real-world field ground truth.",
+  "trained_at": "2026-12-20T17:08:00.766491",
   "total_samples": 880,
-  "train_samples": 704,
-  "test_samples": 176,
+  "train_samples": 703,
+  "test_samples": 177,
   "models_trained": [
     "Random Forest",
     "XGBoost",
@@ -15,26 +17,36 @@
   "random_forest": {
     "algorithm": "RandomForest (n_estimators=100, max_depth=8)",
     "classifier_accuracy": 1.0,
+    "classifier_precision": 1.0,
+    "classifier_recall": 1.0,
     "classifier_f1": 1.0,
-    "urgency_accuracy": 0.9886,
-    "regressor_r2": 0.7945,
-    "regressor_mae_liters": 1024.3
+    "urgency_accuracy": 1.0,
+    "regressor_r2": 0.9731,
+    "regressor_mae_liters": 107.4,
+    "regressor_rmse_liters": 470.0
   },
   "xgboost": {
     "algorithm": "XGBoost (n_estimators=100, max_depth=5, lr=0.08)",
     "classifier_accuracy": 1.0,
+    "classifier_precision": 1.0,
+    "classifier_recall": 1.0,
     "classifier_f1": 1.0,
-    "urgency_accuracy": 0.9886,
-    "regressor_r2": 0.7613,
-    "regressor_mae_liters": 1019.2
+    "urgency_accuracy": 1.0,
+    "regressor_r2": 0.9784,
+    "regressor_mae_liters": 92.6,
+    "regressor_rmse_liters": 420.8
   },
   "lstm": {
-    "algorithm": "PyTorch LSTM (hidden=64, layers=2, epochs=60)",
-    "classifier_accuracy": 0.9773,
-    "classifier_f1": 0.9773,
-    "urgency_accuracy": 0.9375,
-    "regressor_r2": 0.7883,
-    "regressor_mae_liters": 1166.5,
+    "algorithm": "PyTorch LSTM (hidden=64, layers=2, seq_len=7, epochs=60)",
+    "classifier_accuracy": 0.9379,
+    "classifier_precision": 0.9574,
+    "classifier_recall": 0.9379,
+    "classifier_f1": 0.9425,
+    "urgency_accuracy": 0.9266,
+    "regressor_r2": 0.8066,
+    "regressor_mae_liters": 541.1,
+    "regressor_rmse_liters": 1259.2,
+    "seq_len": 7,
     "epochs": 60,
     "hidden_size": 64
   },
@@ -42,70 +54,80 @@
     "accuracy": {
       "random_forest": "100.00%",
       "xgboost": "100.00%",
-      "lstm": "97.73%",
+      "lstm": "93.79%",
       "delta": "+0.00%"
     },
     "f1_score": {
       "random_forest": 1.0,
       "xgboost": 1.0,
-      "lstm": 0.9773
+      "lstm": 0.9425
     },
     "r2_score": {
-      "random_forest": 0.7945,
-      "xgboost": 0.7613,
-      "lstm": 0.7883,
-      "delta": "-0.0332"
+      "random_forest": 0.9731,
+      "xgboost": 0.9784,
+      "lstm": 0.8066,
+      "delta": "+0.0053"
     },
     "mae_liters": {
-      "random_forest": "1024.3 L",
-      "xgboost": "1019.2 L",
-      "lstm": "1166.5 L"
+      "random_forest": "107.4 L",
+      "xgboost": "92.6 L",
+      "lstm": "541.1 L"
+    },
+    "rmse_liters": {
+      "random_forest": "470.0 L",
+      "xgboost": "420.8 L",
+      "lstm": "1259.2 L"
     }
   },
   "classifier_metrics": {
     "algorithm": "XGBoost (Extreme Gradient Boosting)",
     "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
     "f1_score": 1.0,
-    "urgency_accuracy": 0.9886
+    "urgency_accuracy": 1.0
   },
   "regressor_metrics": {
     "algorithm": "XGBoost (Extreme Gradient Boosting)",
-    "r2_score": 0.7613,
-    "mae_liters": 1019.2
+    "r2_score": 0.9784,
+    "mae_liters": 92.6,
+    "rmse_liters": 420.8
   },
   "top_features": [
     {
       "feature": "soil_moisture",
-      "importance": 0.8717
-    },
-    {
-      "feature": "rain_probability",
-      "importance": 0.0673
+      "importance": 0.8981
     },
     {
       "feature": "air_humidity",
-      "importance": 0.0295
+      "importance": 0.0241
     },
     {
-      "feature": "expected_rainfall",
-      "importance": 0.026
+      "feature": "rain_probability",
+      "importance": 0.0203
+    },
+    {
+      "feature": "last_irrigation_liters",
+      "importance": 0.0189
+    },
+    {
+      "feature": "soil_humidity",
+      "importance": 0.0157
+    },
+    {
+      "feature": "wind_speed",
+      "importance": 0.0139
     },
     {
       "feature": "moisture_deficit",
-      "importance": 0.0055
+      "importance": 0.009
     },
     {
       "feature": "soil_temperature",
       "importance": 0.0
-    },
-    {
-      "feature": "soil_humidity",
-      "importance": 0.0
-    },
-    {
-      "feature": "air_temperature",
-      "importance": 0.0
     }
   ],
-  "status": "Ready & Serving"
+  "mlflow_tracking": "enabled",
+  "status": "Ready & Serving",
+  "mlflow_run_id": "ad76a2dd54c54a8d92511b7f398732d7"
 }

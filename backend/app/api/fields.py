@@ -256,3 +256,141 @@ def delete_field(
     }
 
 
+@router.get("/{field_id}/report", status_code=status.HTTP_200_OK)
+def get_field_health_report(
+    field_id: str,
+    current_farmer: Farmer = Depends(get_current_farmer),
+    db: Session = Depends(get_db),
+):
+    """
+    Generates a complete crop health, telemetry, irrigation, alert, and weather
+    report for the specified field owned by the authenticated farmer.
+    """
+    from datetime import datetime, timedelta
+    from app.models.models import AlertRecord, IrrigationExecutionLog, SensorReading
+    from app.services.advice_service import get_crop_moisture_thresholds
+    from app.services.schedule_optimizer import ScheduleOptimizerService
+
+    field = verify_field_ownership(db, field_id, current_farmer.id)
+    farm = db.query(Farm).filter(Farm.id == field.farm_id).first() if field.farm_id else None
+    sensors = db.query(Sensor).filter(Sensor.field_id == field.id).all()
+
+    since_30d = datetime.utcnow() - timedelta(days=30)
+    readings = (
+        db.query(SensorReading)
+        .filter(SensorReading.field_id == field.id, SensorReading.timestamp >= since_30d)
+        .order_by(SensorReading.timestamp.desc())
+        .limit(300)
+        .all()
+    )
+
+    moistures = [float(r.soil_moisture) for r in readings if r.soil_moisture is not None]
+    temps = [float(r.soil_temperature) for r in readings if r.soil_temperature is not None]
+    hums = [float(r.soil_humidity) for r in readings if r.soil_humidity is not None]
+
+    thresholds = get_crop_moisture_thresholds(field.crop_type, field.growth_stage)
+    latest_moisture = moistures[0] if moistures else None
+
+    executions = (
+        db.query(IrrigationExecutionLog)
+        .filter(
+            IrrigationExecutionLog.field_id == field.id,
+            IrrigationExecutionLog.farmer_id == current_farmer.id,
+            IrrigationExecutionLog.start_time >= since_30d,
+        )
+        .order_by(IrrigationExecutionLog.start_time.desc())
+        .all()
+    )
+    total_water_liters = sum(float(e.actual_water_liters or 0.0) for e in executions)
+
+    active_alerts = (
+        db.query(AlertRecord)
+        .filter(
+            AlertRecord.field_id == field.id,
+            AlertRecord.farmer_id == current_farmer.id,
+            AlertRecord.is_read == False,
+        )
+        .order_by(AlertRecord.created_at.desc())
+        .limit(10)
+        .all()
+    )
+
+    weather = WeatherService.get_weather(
+        lat=float(field.latitude or 15.4589),
+        lon=float(field.longitude or 75.0078),
+        db=db,
+    )
+    ml_schedule = ScheduleOptimizerService.optimize_field_schedule(
+        db=db,
+        field=field,
+        model_name="xgboost",
+    )
+
+    # Compute transparent crop health score (0-100)
+    score = 85
+    if latest_moisture is None:
+        score -= 25
+    elif latest_moisture < thresholds["critical_low"]:
+        score -= 40
+    elif latest_moisture < thresholds["warning_low"]:
+        score -= 20
+    elif latest_moisture > thresholds["optimal_max"] + 10:
+        score -= 20
+
+    crit_count = sum(1 for a in active_alerts if a.severity == "Critical")
+    warn_count = sum(1 for a in active_alerts if a.severity == "Warning")
+    score = max(10, min(100, score - crit_count * 15 - warn_count * 5))
+    health_status = "Healthy" if score >= 75 else "Needs Attention" if score >= 50 else "Critical"
+
+    return {
+        "generated_at": datetime.utcnow().isoformat(),
+        "farmer_name": current_farmer.name,
+        "field": {
+            "id": field.id,
+            "name": field.name,
+            "crop_type": field.crop_type,
+            "variety": field.variety or "Standard",
+            "growth_stage": field.growth_stage or "Vegetative Stage",
+            "soil_type": field.soil_type,
+            "area": field.area,
+            "area_unit": field.area_unit,
+            "location": field.location or (farm.location if farm else ""),
+            "sowing_date": field.sowing_date or "",
+            "expected_harvest_date": field.expected_harvest_date or "",
+        },
+        "farm": {
+            "name": farm.name if farm else "Registered Farm",
+            "irrigation_type": farm.irrigation_type if farm else "Drip Irrigation",
+            "water_source": farm.water_source if farm else "Borewell",
+        },
+        "health_score": score,
+        "health_status": health_status,
+        "telemetry_summary": {
+            "readings_count": len(readings),
+            "sensors_count": len(sensors),
+            "online_sensors": sum(1 for s in sensors if s.status == "Online"),
+            "latest_moisture": latest_moisture,
+            "avg_moisture": round(sum(moistures) / len(moistures), 1) if moistures else None,
+            "min_moisture": round(min(moistures), 1) if moistures else None,
+            "max_moisture": round(max(moistures), 1) if moistures else None,
+            "avg_soil_temp": round(sum(temps) / len(temps), 1) if temps else None,
+            "avg_soil_humidity": round(sum(hums) / len(hums), 1) if hums else None,
+            "target_band": thresholds,
+        },
+        "ml_schedule": ml_schedule,
+        "irrigation_executions": {
+            "count": len(executions),
+            "total_actual_liters": round(total_water_liters, 1),
+        },
+        "active_alerts": [
+            {
+                "severity": a.severity,
+                "title": a.title_en,
+                "message": a.message_en,
+            }
+            for a in active_alerts
+        ],
+        "weather": weather.model_dump(),
+    }
+
+

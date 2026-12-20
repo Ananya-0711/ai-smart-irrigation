@@ -43,19 +43,47 @@ export function getFieldSensors(field, sensors = []) {
   );
 }
 
+export function getCropMoistureThresholds(cropType = "", growthStage = "") {
+  const c = String(cropType || "").toLowerCase();
+  const s = String(growthStage || "").toLowerCase();
+  if (c.includes("groundnut")) {
+    if (s.includes("pod") || s.includes("pegging") || s.includes("flower")) {
+      return { criticalLow: 22, warningLow: 30, optimalMin: 36, optimalMax: 46, saturatedHigh: 58 };
+    }
+    return { criticalLow: 22, warningLow: 29, optimalMin: 35, optimalMax: 45, saturatedHigh: 58 };
+  }
+  if (c.includes("sugarcane")) {
+    return { criticalLow: 25, warningLow: 34, optimalMin: 40, optimalMax: 55, saturatedHigh: 68 };
+  }
+  if (c.includes("maize")) {
+    return { criticalLow: 22, warningLow: 28, optimalMin: 34, optimalMax: 48, saturatedHigh: 60 };
+  }
+  if (c.includes("cotton")) {
+    if (s.includes("flower") || s.includes("boll")) {
+      return { criticalLow: 20, warningLow: 27, optimalMin: 32, optimalMax: 48, saturatedHigh: 60 };
+    }
+    return { criticalLow: 20, warningLow: 26, optimalMin: 30, optimalMax: 46, saturatedHigh: 60 };
+  }
+  return { criticalLow: 20, warningLow: 27, optimalMin: 32, optimalMax: 46, saturatedHigh: 60 };
+}
+
 /**
- * Resolves effective moisture thresholds for a sensor, falling back to defaults.
+ * Resolves effective moisture thresholds for a sensor/field, falling back to crop-specific defaults.
  */
-export function getEffectiveThresholds(thresholds = null) {
+export function getEffectiveThresholds(thresholds = null, cropType = "", growthStage = "") {
+  const cropDefaults = getCropMoistureThresholds(cropType, growthStage);
+  if (cropType) {
+    return cropDefaults;
+  }
   return {
-    criticalLow: thresholds?.criticalLow ?? THRESHOLDS.moisture.criticalLow,
-    warningLow: thresholds?.warningLow ?? THRESHOLDS.moisture.warningLow,
-    optimalMin: thresholds?.optimalMin ?? THRESHOLDS.moisture.optimalMin,
-    optimalMax: thresholds?.optimalMax ?? THRESHOLDS.moisture.optimalMax,
+    criticalLow: thresholds?.criticalLow ?? cropDefaults.criticalLow,
+    warningLow: thresholds?.warningLow ?? cropDefaults.warningLow,
+    optimalMin: thresholds?.optimalMin ?? cropDefaults.optimalMin,
+    optimalMax: thresholds?.optimalMax ?? cropDefaults.optimalMax,
     saturatedHigh:
       thresholds?.criticalHigh ??
       thresholds?.saturatedHigh ??
-      THRESHOLDS.moisture.saturatedHigh,
+      cropDefaults.saturatedHigh,
   };
 }
 
@@ -89,7 +117,7 @@ export function getFieldMoistureSummary(field, sensors = []) {
       staleSensors,
       abnormalSensors,
       linkedSensors: linked,
-      thresholds: getEffectiveThresholds(linked[0]?.thresholds),
+      thresholds: getEffectiveThresholds(linked[0]?.thresholds, field?.cropType, field?.growthStage),
       unavailableReason,
     };
   }
@@ -122,7 +150,7 @@ export function getFieldMoistureSummary(field, sensors = []) {
     staleSensors,
     abnormalSensors,
     linkedSensors: linked,
-    thresholds: getEffectiveThresholds(primaryValid.thresholds),
+    thresholds: getEffectiveThresholds(primaryValid.thresholds, field?.cropType, field?.growthStage),
     unavailableReason: null,
   };
 }
@@ -144,7 +172,7 @@ export function classifySoilMoisture(moisture, cropType = "general", customThres
   }
 
   const val = Number(moisture);
-  const t = getEffectiveThresholds(customThresholds);
+  const t = getEffectiveThresholds(customThresholds, cropType);
 
   if (val < t.criticalLow) {
     return {

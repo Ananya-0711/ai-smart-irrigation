@@ -76,26 +76,39 @@ export default function IrrigationPage() {
     };
   }, [activeField?.id]);
 
+  const authoritativeAdvice =
+    schedulePlan && irrigationAdvice?.hasValidReading
+      ? {
+          ...irrigationAdvice,
+          recommendedTime:
+            schedulePlan.slots?.[0]?.time_window || irrigationAdvice.recommendedTime,
+          suggestedWaterQuantity:
+            Number(schedulePlan.total_water_liters || 0) > 0
+              ? `${Math.round(Number(schedulePlan.total_water_liters)).toLocaleString()} L (ML Schedule)`
+              : "0 L (Not required)",
+        }
+      : irrigationAdvice;
+
   const displayedAdvice =
     pumpOverride === "ON"
       ? {
-          ...irrigationAdvice,
+          ...authoritativeAdvice,
           urgency: "ADVISABLE",
           pumpStatus: "ON",
           recommendedTime: "Running Now (Manual ON)",
           suggestedWaterQuantity:
-            irrigationAdvice?.suggestedWaterQuantity === "0 L"
+            authoritativeAdvice?.suggestedWaterQuantity === "0 L"
               ? "Active Cycle"
-              : irrigationAdvice?.suggestedWaterQuantity,
+              : authoritativeAdvice?.suggestedWaterQuantity,
         }
       : pumpOverride === "OFF"
       ? {
-          ...irrigationAdvice,
+          ...authoritativeAdvice,
           urgency: "OPTIMAL",
           pumpStatus: "OFF",
           recommendedTime: "Pump Stopped",
         }
-      : irrigationAdvice;
+      : authoritativeAdvice;
 
   return (
     <div className="space-y-6">

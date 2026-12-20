@@ -13,9 +13,11 @@ import {
   CheckCircle2,
   Copy,
   Check,
+  Volume2,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ekisaanApi } from "@/services/api";
+import { voiceService } from "@/services/voiceService";
 
 export default function SarvamAdvisor() {
   const { fields, activeFieldId, setActiveFieldId, language } = useApp();

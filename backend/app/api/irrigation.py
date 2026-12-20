@@ -1,11 +1,20 @@
 import os
+from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field as PydanticField
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.models import Farmer, PumpCommandLog, Sensor, SensorReading
+from app.models.models import (
+    Farmer,
+    IrrigationExecutionLog,
+    IrrigationScheduleLog,
+    MLPredictionLog,
+    PumpCommandLog,
+    Sensor,
+    SensorReading,
+)
 from app.api.auth import get_current_farmer
 from app.api.deps import verify_field_ownership
 from app.services.advice_service import CropAdviceService
@@ -20,6 +29,17 @@ class ManualPumpCommandRequest(BaseModel):
     max_duration_minutes: int = PydanticField(default=30, ge=5, le=120)
     inspected_field: bool = PydanticField(default=False)
     reason: Optional[str] = None
+
+
+class IrrigationExecutionCreate(BaseModel):
+    start_time: Optional[datetime] = None
+    end_time: Optional[datetime] = None
+    duration_minutes: int = PydanticField(..., ge=1, le=720)
+    estimated_water_liters: float = PydanticField(default=0.0, ge=0.0)
+    actual_water_liters: float = PydanticField(..., ge=0.0)
+    schedule_id: Optional[int] = None
+    source: str = PydanticField(default="RECORDED")
+    notes: str = PydanticField(default="")
 
 
 @router.get("/schedules")
@@ -244,4 +264,141 @@ def send_manual_pump_command(
         "initiated_by": log.initiated_by,
         "reason": log.reason,
         "created_at": log.created_at.isoformat(),
+    }
+
+
+@router.post("/executions/{field_id}", status_code=status.HTTP_201_CREATED)
+def record_irrigation_execution(
+    field_id: str,
+    payload: IrrigationExecutionCreate,
+    current_farmer: Farmer = Depends(get_current_farmer),
+    db: Session = Depends(get_db),
+):
+    """
+    Records an actual executed irrigation event (distinct from recommended schedules).
+    """
+    field = verify_field_ownership(db, field_id, current_farmer.id)
+    end_dt = payload.end_time or datetime.utcnow()
+    start_dt = payload.start_time or (end_dt - timedelta(minutes=payload.duration_minutes))
+
+    if payload.schedule_id is not None:
+        sched = (
+            db.query(IrrigationScheduleLog)
+            .filter(
+                IrrigationScheduleLog.id == payload.schedule_id,
+                IrrigationScheduleLog.field_id == field.id,
+                IrrigationScheduleLog.farmer_id == current_farmer.id,
+            )
+            .first()
+        )
+        if not sched:
+            raise HTTPException(status_code=404, detail="Referenced schedule_id not found for this field.")
+
+    rec = IrrigationExecutionLog(
+        field_id=field.id,
+        farmer_id=current_farmer.id,
+        schedule_id=payload.schedule_id,
+        start_time=start_dt,
+        end_time=end_dt,
+        duration_minutes=payload.duration_minutes,
+        estimated_water_liters=round(float(payload.estimated_water_liters), 1),
+        actual_water_liters=round(float(payload.actual_water_liters), 1),
+        source=payload.source.strip().upper()[:24] or "RECORDED",
+        notes=payload.notes,
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+    return {
+        "id": rec.id,
+        "field_id": rec.field_id,
+        "farmer_id": rec.farmer_id,
+        "schedule_id": rec.schedule_id,
+        "start_time": rec.start_time.isoformat(),
+        "end_time": rec.end_time.isoformat(),
+        "duration_minutes": rec.duration_minutes,
+        "estimated_water_liters": rec.estimated_water_liters,
+        "actual_water_liters": rec.actual_water_liters,
+        "source": rec.source,
+        "notes": rec.notes,
+        "created_at": rec.created_at.isoformat(),
+    }
+
+
+@router.get("/executions")
+def get_irrigation_executions(
+    field_id: Optional[str] = Query(None),
+    days: int = Query(30, ge=1, le=365),
+    current_farmer: Farmer = Depends(get_current_farmer),
+    db: Session = Depends(get_db),
+):
+    """
+    Retrieves actual executed irrigation events scoped strictly to the authenticated farmer.
+    """
+    if field_id:
+        verify_field_ownership(db, field_id, current_farmer.id)
+
+    since = datetime.utcnow() - timedelta(days=days)
+    query = db.query(IrrigationExecutionLog).filter(
+        IrrigationExecutionLog.farmer_id == current_farmer.id,
+        IrrigationExecutionLog.start_time >= since,
+    )
+    if field_id:
+        query = query.filter(IrrigationExecutionLog.field_id == field_id)
+
+    rows = query.order_by(IrrigationExecutionLog.start_time.desc()).all()
+    return {
+        "count": len(rows),
+        "executions": [
+            {
+                "id": r.id,
+                "field_id": r.field_id,
+                "schedule_id": r.schedule_id,
+                "start_time": r.start_time.isoformat(),
+                "end_time": r.end_time.isoformat(),
+                "duration_minutes": r.duration_minutes,
+                "estimated_water_liters": r.estimated_water_liters,
+                "actual_water_liters": r.actual_water_liters,
+                "source": r.source,
+                "notes": r.notes,
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.get("/predictions")
+def get_ml_prediction_history(
+    field_id: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    current_farmer: Farmer = Depends(get_current_farmer),
+    db: Session = Depends(get_db),
+):
+    """
+    Retrieves persisted ML irrigation predictions scoped to the authenticated farmer.
+    """
+    if field_id:
+        verify_field_ownership(db, field_id, current_farmer.id)
+
+    query = db.query(MLPredictionLog).filter(MLPredictionLog.farmer_id == current_farmer.id)
+    if field_id:
+        query = query.filter(MLPredictionLog.field_id == field_id)
+    rows = query.order_by(MLPredictionLog.created_at.desc()).limit(limit).all()
+    return {
+        "count": len(rows),
+        "predictions": [
+            {
+                "id": r.id,
+                "field_id": r.field_id,
+                "model_used": r.model_used,
+                "irrigation_required": r.irrigation_required,
+                "urgency_level": r.urgency_level,
+                "recommended_water_liters": r.recommended_water_liters,
+                "confidence": r.confidence,
+                "soil_moisture": r.soil_moisture,
+                "rain_probability": r.rain_probability,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in rows
+        ],
     }

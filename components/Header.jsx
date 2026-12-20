@@ -9,7 +9,6 @@ import {
   VolumeX,
   MapPin,
   Calendar,
-  Sparkles,
   ShieldCheck,
   User,
   ChevronDown,
@@ -107,10 +106,6 @@ export default function Header() {
                   {farmer.name || t.farmerDefault}
                 </span>
               </h1>
-              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                <Sparkles className="w-3 h-3 text-emerald-600" />
-                {t.demoBadge}
-              </span>
             </div>
 
             <div className="flex items-center gap-3 text-xs text-slate-600 mt-0.5 font-medium">
@@ -179,7 +174,7 @@ export default function Header() {
                   className="fixed inset-0 z-20"
                   onClick={() => setIsLangMenuOpen(false)}
                 />
-                <div className="absolute right-0 mt-2 w-44 rounded-2xl bg-white shadow-xl border border-slate-200 py-1.5 z-30 animate-in fade-in zoom-in-95">
+                <div data-no-translate="true" className="absolute right-0 mt-2 w-44 rounded-2xl bg-white shadow-xl border border-slate-200 py-1.5 z-30 animate-in fade-in zoom-in-95">
                   <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
                     {t.selectLanguage}
                   </div>

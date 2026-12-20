@@ -92,24 +92,24 @@ export default function Sidebar() {
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[#0b1d15] text-slate-100 border-r border-emerald-950/80 select-none shadow-xl">
       {/* Brand Header */}
-      <div className="flex items-center justify-between px-4 py-4 border-b border-emerald-900/50">
+      <div className="flex items-center justify-between gap-2 px-4 py-4 border-b border-emerald-900/50">
         <Link
           href="/dashboard"
-          className="flex items-center gap-3 overflow-hidden group"
+          className="flex items-center gap-3 min-w-0 flex-1 group"
           onClick={() => setIsMobileMenuOpen(false)}
         >
           <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-lime-400 flex items-center justify-center text-slate-950 shadow-lg shadow-emerald-500/25 shrink-0 group-hover:scale-105 transition-transform">
             <Sprout className="w-6 h-6 stroke-[2.4]" />
           </div>
           {!isSidebarCollapsed && (
-            <div className="flex flex-col leading-tight">
+            <div className="flex flex-col min-w-0 flex-1 leading-tight">
               <span className="text-xl font-black tracking-tight text-white flex items-center gap-1.5">
                 E-Kisaan
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-400/15 text-emerald-300 border border-emerald-400/25">
                   AI
                 </span>
               </span>
-              <span className="text-[11px] font-medium text-emerald-300/70 truncate">
+              <span className="text-[11px] font-medium text-emerald-300/75 leading-snug break-words mt-0.5">
                 {t.tagline}
               </span>
             </div>
@@ -120,7 +120,7 @@ export default function Sidebar() {
         <button
           type="button"
           onClick={() => setIsMobileMenuOpen(false)}
-          className="md:hidden p-2 text-emerald-200/70 hover:text-white rounded-xl hover:bg-emerald-900/50"
+          className="md:hidden shrink-0 p-2 text-emerald-200/70 hover:text-white rounded-xl hover:bg-emerald-900/50"
           aria-label={t.closeMenu}
         >
           <X className="w-5 h-5" />
@@ -130,7 +130,7 @@ export default function Sidebar() {
         <button
           type="button"
           onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-          className="hidden md:flex p-1.5 text-emerald-200/60 hover:text-white rounded-xl hover:bg-emerald-900/50 transition-colors"
+          className="hidden md:flex shrink-0 p-1.5 text-emerald-200/60 hover:text-white rounded-xl hover:bg-emerald-900/50 transition-colors"
           title={isSidebarCollapsed ? t.sidebarExpand : t.sidebarCollapse}
         >
           {isSidebarCollapsed ? (

@@ -1,8 +1,8 @@
 import os
 import json
 import logging
-from datetime import datetime
-from typing import Dict, Any, Tuple, Optional
+from datetime import datetime, timedelta
+from typing import Dict, Any, Tuple, Optional, List
 import pandas as pd
 import numpy as np
 import joblib
@@ -12,7 +12,15 @@ from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.pipeline import Pipeline
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-from sklearn.metrics import accuracy_score, f1_score, r2_score, mean_absolute_error
+from sklearn.metrics import (
+    accuracy_score,
+    f1_score,
+    mean_absolute_error,
+    mean_squared_error,
+    precision_score,
+    r2_score,
+    recall_score,
+)
 from xgboost import XGBClassifier, XGBRegressor
 from app.services.lstm_model import LSTMTrainer
 
@@ -38,6 +46,10 @@ NUMERIC_FEATURES = [
     "hour_of_day",
     "month",
     "moisture_deficit",
+    "last_irrigation_liters",
+    "hours_since_last_irrigation",
+    "water_usage_7d_liters",
+    "moisture_trend_delta",
 ]
 
 CATEGORICAL_FEATURES = [
@@ -97,99 +109,146 @@ class MLTrainerService:
                 except Exception:
                     pass
 
-        # Augment with synthetic agricultural scenarios to reach ~800 high-quality samples
+        # Augment with chronological field sequences (~750 samples across 15 virtual fields)
         np.random.seed(42)
-        n_synthetic = 750
+        n_fields = 15
+        steps_per_field = 50
 
         crops = ["Bt Cotton", "Groundnut", "Sugarcane", "Maize", "Wheat"]
         stages = ["Vegetative Stage", "Flowering & Boll Formation", "Pod Development Stage", "Maturity", "Seedling Stage"]
         soils = ["Black Cotton Soil (Deep Clay)", "Red Sandy Loam", "Alluvial Loam", "Clay Loam"]
 
+        base_start = datetime(2026, 1, 1, 6, 0, 0)
         synthetic_records = []
-        for _ in range(n_synthetic):
-            crop = np.random.choice(crops)
-            stage = np.random.choice(stages)
-            soil = np.random.choice(soils)
-            month = int(np.random.randint(1, 13))
-            hour = int(np.random.randint(0, 24))
-
-            # Simulate climatic conditions based on month (Indian monsoon Jun-Sep, Summer Mar-May)
-            if month in [6, 7, 8, 9]:
-                # Monsoon
-                air_temp = float(np.random.uniform(22.0, 32.0))
-                air_hum = float(np.random.uniform(65.0, 95.0))
-                rain_prob = float(np.random.uniform(30.0, 95.0))
-                expected_rain = float(np.random.exponential(12.0) if rain_prob > 50 else 0.0)
-                soil_moisture = float(np.random.uniform(28.0, 65.0))
-            elif month in [3, 4, 5]:
-                # Summer / Pre-monsoon dry heat
-                air_temp = float(np.random.uniform(32.0, 43.0))
-                air_hum = float(np.random.uniform(20.0, 50.0))
-                rain_prob = float(np.random.uniform(0.0, 20.0))
-                expected_rain = 0.0
-                soil_moisture = float(np.random.uniform(12.0, 35.0))
-            else:
-                # Winter / Post-monsoon
-                air_temp = float(np.random.uniform(18.0, 30.0))
-                air_hum = float(np.random.uniform(40.0, 70.0))
-                rain_prob = float(np.random.uniform(0.0, 30.0))
-                expected_rain = float(np.random.uniform(0.0, 3.0) if rain_prob > 25 else 0.0)
-                soil_moisture = float(np.random.uniform(20.0, 45.0))
-
-            soil_temp = float(air_temp - np.random.uniform(1.0, 4.0))
-            soil_hum = float(np.clip(soil_moisture * 1.5 + np.random.normal(0, 5), 20.0, 98.0))
-            wind = float(np.random.uniform(1.0, 15.0))
-
-            # Soil target thresholds
-            optimal_moisture = 40.0 if "Clay" in soil else 35.0
-            deficit = float(max(0.0, round(optimal_moisture - soil_moisture, 2)))
-
-            # Crop area in acres
+        for f_idx in range(n_fields):
+            field_tag = f"SYNTH_FIELD_{f_idx + 1:02d}"
+            crop = crops[f_idx % len(crops)]
+            soil = soils[f_idx % len(soils)]
             area = float(np.random.choice([1.5, 2.0, 2.5, 3.0, 4.5, 6.0]))
+            optimal_moisture = 40.0 if "Clay" in soil else 35.0
+            soil_moisture = float(np.random.uniform(24.0, 46.0))
+            last_irr_liters = 0.0
+            last_irr_ts: Optional[datetime] = None
+            recent_execs: List[Tuple[datetime, float]] = []
 
-            # Determine ground truth targets
-            if soil_moisture < 22.0 and expected_rain < 2.0:
-                irr_req = 1
-                urgency = 3  # Critical
-                water = round(area * 4000.0 * (deficit / 20.0), 1)
-            elif soil_moisture < 30.0 and rain_prob < 50.0 and expected_rain < 3.0:
-                irr_req = 1
-                urgency = 2  # Advisable
-                water = round(area * 2600.0 * (deficit / 15.0), 1)
-            elif rain_prob >= 60.0 or expected_rain >= 5.0:
-                irr_req = 0
-                urgency = 1  # Standby (Rain imminent)
-                water = 0.0
-            else:
-                irr_req = 0
-                urgency = 0  # Optimal
-                water = 0.0
+            for step in range(steps_per_field):
+                cur_ts = base_start + timedelta(days=step * 7, hours=(step * 3) % 24)
+                month = cur_ts.month
+                hour = cur_ts.hour
+                stage = stages[min(len(stages) - 1, step // 10)]
 
-            synthetic_records.append({
-                "crop_type": crop,
-                "growth_stage": stage,
-                "soil_type": soil,
-                "soil_moisture": round(soil_moisture, 2),
-                "soil_temperature": round(soil_temp, 2),
-                "soil_humidity": round(soil_hum, 2),
-                "air_temperature": round(air_temp, 2),
-                "air_humidity": round(air_hum, 2),
-                "wind_speed": round(wind, 2),
-                "rain_probability": round(rain_prob, 2),
-                "expected_rainfall": round(expected_rain, 2),
-                "hour_of_day": hour,
-                "month": month,
-                "moisture_deficit": deficit,
-                "irrigation_required": irr_req,
-                "urgency_level": urgency,
-                "recommended_water_liters": water,
-            })
+                if month in [6, 7, 8, 9]:
+                    air_temp = float(np.random.uniform(22.0, 32.0))
+                    air_hum = float(np.random.uniform(65.0, 95.0))
+                    rain_prob = float(np.random.uniform(30.0, 95.0))
+                    expected_rain = float(np.random.exponential(12.0) if rain_prob > 50 else 0.0)
+                elif month in [3, 4, 5]:
+                    air_temp = float(np.random.uniform(32.0, 43.0))
+                    air_hum = float(np.random.uniform(20.0, 50.0))
+                    rain_prob = float(np.random.uniform(0.0, 20.0))
+                    expected_rain = 0.0
+                else:
+                    air_temp = float(np.random.uniform(18.0, 30.0))
+                    air_hum = float(np.random.uniform(40.0, 70.0))
+                    rain_prob = float(np.random.uniform(0.0, 30.0))
+                    expected_rain = float(np.random.uniform(0.0, 3.0) if rain_prob > 25 else 0.0)
+
+                prev_moisture = soil_moisture
+                # Natural depletion + rain recharge
+                depletion = np.random.uniform(1.5, 5.5) if expected_rain < 2.0 else -min(15.0, expected_rain * 0.8)
+                soil_moisture = float(np.clip(soil_moisture - depletion + np.random.normal(0, 1.5), 12.0, 65.0))
+                moisture_delta = round(soil_moisture - prev_moisture, 2)
+
+                soil_temp = float(air_temp - np.random.uniform(1.0, 4.0))
+                soil_hum = float(np.clip(soil_moisture * 1.5 + np.random.normal(0, 5), 20.0, 98.0))
+                wind = float(np.random.uniform(1.0, 15.0))
+                deficit = float(max(0.0, round(optimal_moisture - soil_moisture, 2)))
+
+                hours_since = (
+                    round((cur_ts - last_irr_ts).total_seconds() / 3600.0, 1)
+                    if last_irr_ts is not None
+                    else 72.0
+                )
+                week_ago = cur_ts - timedelta(days=7)
+                water_7d = round(sum(w for t, w in recent_execs if t >= week_ago), 1)
+
+                if soil_moisture < 22.0 and expected_rain < 2.0:
+                    irr_req = 1
+                    urgency = 3
+                    water = round(area * 4000.0 * (deficit / 20.0), 1)
+                elif soil_moisture < 30.0 and rain_prob < 50.0 and expected_rain < 3.0:
+                    irr_req = 1
+                    urgency = 2
+                    water = round(area * 2600.0 * (deficit / 15.0), 1)
+                elif rain_prob >= 60.0 or expected_rain >= 5.0:
+                    irr_req = 0
+                    urgency = 1
+                    water = 0.0
+                else:
+                    irr_req = 0
+                    urgency = 0
+                    water = 0.0
+
+                # Simulate realistic IoT probe & weather forecast observation noise
+                # so the model is trained/evaluated on noisy telemetry rather than
+                # noiseless copies of the agronomic threshold variables.
+                obs_moisture = float(np.clip(soil_moisture + np.random.normal(0.0, 1.4), 10.0, 68.0))
+                obs_deficit = float(max(0.0, round(optimal_moisture - obs_moisture, 2)))
+                obs_rain_prob = float(np.clip(rain_prob + np.random.normal(0.0, 5.0), 0.0, 100.0))
+                obs_expected_rain = float(max(0.0, expected_rain + np.random.normal(0.0, 0.5)))
+
+                synthetic_records.append({
+                    "timestamp": cur_ts.isoformat(),
+                    "field_id": field_tag,
+                    "crop_type": crop,
+                    "growth_stage": stage,
+                    "soil_type": soil,
+                    "soil_moisture": round(obs_moisture, 2),
+                    "soil_temperature": round(soil_temp, 2),
+                    "soil_humidity": round(soil_hum, 2),
+                    "air_temperature": round(air_temp, 2),
+                    "air_humidity": round(air_hum, 2),
+                    "wind_speed": round(wind, 2),
+                    "rain_probability": round(obs_rain_prob, 2),
+                    "expected_rainfall": round(obs_expected_rain, 2),
+                    "hour_of_day": hour,
+                    "month": month,
+                    "moisture_deficit": obs_deficit,
+                    "last_irrigation_liters": last_irr_liters,
+                    "hours_since_last_irrigation": hours_since,
+                    "water_usage_7d_liters": water_7d,
+                    "moisture_trend_delta": moisture_delta,
+                    "irrigation_required": irr_req,
+                    "urgency_level": urgency,
+                    "recommended_water_liters": water,
+                })
+
+                # Simulate irrigation replenishment for next step when irrigated
+                if irr_req == 1 and water > 0:
+                    last_irr_liters = water
+                    last_irr_ts = cur_ts
+                    recent_execs.append((cur_ts, water))
+                    soil_moisture = float(np.clip(soil_moisture + 14.0, 12.0, 50.0))
 
         synth_df = pd.DataFrame(synthetic_records)
 
         if base_df is not None:
-            # Combine real base samples with augmented distribution
-            common_cols = [c for c in ALL_FEATURES + ["irrigation_required", "urgency_level", "recommended_water_liters"] if c in base_df.columns]
+            for col, default_val in [
+                ("timestamp", datetime(2026, 1, 1).isoformat()),
+                ("field_id", "CSV_FIELD"),
+                ("last_irrigation_liters", 0.0),
+                ("hours_since_last_irrigation", 72.0),
+                ("water_usage_7d_liters", 0.0),
+                ("moisture_trend_delta", 0.0),
+            ]:
+                if col not in base_df.columns:
+                    base_df[col] = default_val
+            req_cols = ["timestamp", "field_id"] + ALL_FEATURES + [
+                "irrigation_required",
+                "urgency_level",
+                "recommended_water_liters",
+            ]
+            common_cols = [c for c in req_cols if c in base_df.columns]
             combined_df = pd.concat([base_df[common_cols], synth_df[common_cols]], ignore_index=True)
             return combined_df
 
@@ -200,16 +259,36 @@ class MLTrainerService:
         """Trains Classification and Regression pipelines and saves artifacts."""
         logger.info("Starting ML model training pipeline...")
         df = cls.generate_augmented_training_data()
+        if "timestamp" in df.columns:
+            df = df.sort_values(["field_id", "timestamp"] if "field_id" in df.columns else ["timestamp"]).reset_index(drop=True)
 
-        X = df[ALL_FEATURES]
-        y_class = df["irrigation_required"].astype(int)
-        y_urgency = df["urgency_level"].astype(int)
-        y_reg = df["recommended_water_liters"].astype(float)
+        # Per-field chronological split (first 80% -> train, last 20% -> test)
+        train_indices: List[int] = []
+        test_indices: List[int] = []
+        if "field_id" in df.columns:
+            for _, grp in df.groupby("field_id", sort=False):
+                idxs = grp.index.tolist()
+                split_pt = max(1, int(len(idxs) * 0.8))
+                train_indices.extend(idxs[:split_pt])
+                test_indices.extend(idxs[split_pt:])
+        else:
+            split_pt = max(1, int(len(df) * 0.8))
+            train_indices = list(range(split_pt))
+            test_indices = list(range(split_pt, len(df)))
 
-        # Train/Test Split
-        X_train, X_test, y_train_cls, y_test_cls, y_train_urg, y_test_urg, y_train_reg, y_test_reg = train_test_split(
-            X, y_class, y_urgency, y_reg, test_size=0.2, random_state=42
-        )
+        train_df = df.loc[train_indices].reset_index(drop=True)
+        test_df = df.loc[test_indices].reset_index(drop=True)
+
+        X_train = train_df[ALL_FEATURES]
+        X_test = test_df[ALL_FEATURES]
+        y_train_cls = train_df["irrigation_required"].astype(int)
+        y_test_cls = test_df["irrigation_required"].astype(int)
+        y_train_urg = train_df["urgency_level"].astype(int)
+        y_test_urg = test_df["urgency_level"].astype(int)
+        y_train_reg = train_df["recommended_water_liters"].astype(float)
+        y_test_reg = test_df["recommended_water_liters"].astype(float)
+        train_groups = train_df["field_id"].astype(str).tolist() if "field_id" in train_df.columns else ["default"] * len(train_df)
+        test_groups = test_df["field_id"].astype(str).tolist() if "field_id" in test_df.columns else ["default"] * len(test_df)
 
         # Feature Preprocessing Pipeline
         preprocessor = ColumnTransformer(
@@ -230,7 +309,9 @@ class MLTrainerService:
         rf_classifier.fit(X_train, y_train_cls)
         rf_cls_preds = rf_classifier.predict(X_test)
         rf_cls_acc = float(accuracy_score(y_test_cls, rf_cls_preds))
-        rf_cls_f1 = float(f1_score(y_test_cls, rf_cls_preds, average="weighted"))
+        rf_cls_prec = float(precision_score(y_test_cls, rf_cls_preds, average="weighted", zero_division=0))
+        rf_cls_rec = float(recall_score(y_test_cls, rf_cls_preds, average="weighted", zero_division=0))
+        rf_cls_f1 = float(f1_score(y_test_cls, rf_cls_preds, average="weighted", zero_division=0))
 
         rf_urgency = Pipeline([
             ("preprocessor", preprocessor),
@@ -248,6 +329,7 @@ class MLTrainerService:
         rf_reg_preds = rf_regressor.predict(X_test)
         rf_r2 = float(r2_score(y_test_reg, rf_reg_preds))
         rf_mae = float(mean_absolute_error(y_test_reg, rf_reg_preds))
+        rf_rmse = float(np.sqrt(mean_squared_error(y_test_reg, rf_reg_preds)))
 
         # ==========================================
         # 2. TRAIN XGBOOST GRADIENT BOOSTING
@@ -260,7 +342,9 @@ class MLTrainerService:
         xgb_classifier.fit(X_train, y_train_cls)
         xgb_cls_preds = xgb_classifier.predict(X_test)
         xgb_cls_acc = float(accuracy_score(y_test_cls, xgb_cls_preds))
-        xgb_cls_f1 = float(f1_score(y_test_cls, xgb_cls_preds, average="weighted"))
+        xgb_cls_prec = float(precision_score(y_test_cls, xgb_cls_preds, average="weighted", zero_division=0))
+        xgb_cls_rec = float(recall_score(y_test_cls, xgb_cls_preds, average="weighted", zero_division=0))
+        xgb_cls_f1 = float(f1_score(y_test_cls, xgb_cls_preds, average="weighted", zero_division=0))
 
         xgb_urgency = Pipeline([
             ("preprocessor", preprocessor),
@@ -278,11 +362,12 @@ class MLTrainerService:
         xgb_reg_preds = xgb_regressor.predict(X_test)
         xgb_r2 = float(r2_score(y_test_reg, xgb_reg_preds))
         xgb_mae = float(mean_absolute_error(y_test_reg, xgb_reg_preds))
+        xgb_rmse = float(np.sqrt(mean_squared_error(y_test_reg, xgb_reg_preds)))
 
         # ==========================================
         # 3. TRAIN PYTORCH LSTM NEURAL NETWORK
         # ==========================================
-        logger.info("Phase 3: Training PyTorch LSTM Neural Network...")
+        logger.info("Phase 3: Training PyTorch LSTM Neural Network (seq_len=7)...")
         lstm_metrics = LSTMTrainer.train_and_evaluate(
             preprocessor=preprocessor,
             X_train=X_train,
@@ -295,6 +380,9 @@ class MLTrainerService:
             y_test_reg=y_test_reg,
             model_dir=MODEL_DIR,
             epochs=60,
+            seq_len=7,
+            train_groups=train_groups,
+            test_groups=test_groups,
         )
 
         # Champion Selection (compare accuracy and R²)
@@ -338,9 +426,14 @@ class MLTrainerService:
 
         metadata = {
             "model_name": "E-Kisaan Smart Irrigation Tri-Model Pipeline (Random Forest, XGBoost & PyTorch LSTM)",
-            "version": "2.1.0",
+            "version": "2.2.0",
             "active_model": active_algorithm,
             "champion_model": champion_name,
+            "evaluation_type": "synthetic_and_augmented",
+            "evaluation_note": (
+                "Evaluated with chronological split on augmented/synthetic threshold-labeled sequences; "
+                "high synthetic accuracy reflects deterministic agronomic rules, not real-world field ground truth."
+            ),
             "trained_at": datetime.utcnow().isoformat(),
             "total_samples": len(df),
             "train_samples": len(X_train),
@@ -349,18 +442,24 @@ class MLTrainerService:
             "random_forest": {
                 "algorithm": "RandomForest (n_estimators=100, max_depth=8)",
                 "classifier_accuracy": round(rf_cls_acc, 4),
+                "classifier_precision": round(rf_cls_prec, 4),
+                "classifier_recall": round(rf_cls_rec, 4),
                 "classifier_f1": round(rf_cls_f1, 4),
                 "urgency_accuracy": round(rf_urg_acc, 4),
                 "regressor_r2": round(rf_r2, 4),
                 "regressor_mae_liters": round(rf_mae, 1),
+                "regressor_rmse_liters": round(rf_rmse, 1),
             },
             "xgboost": {
                 "algorithm": "XGBoost (n_estimators=100, max_depth=5, lr=0.08)",
                 "classifier_accuracy": round(xgb_cls_acc, 4),
+                "classifier_precision": round(xgb_cls_prec, 4),
+                "classifier_recall": round(xgb_cls_rec, 4),
                 "classifier_f1": round(xgb_cls_f1, 4),
                 "urgency_accuracy": round(xgb_urg_acc, 4),
                 "regressor_r2": round(xgb_r2, 4),
                 "regressor_mae_liters": round(xgb_mae, 1),
+                "regressor_rmse_liters": round(xgb_rmse, 1),
             },
             "lstm": lstm_metrics,
             "comparison": {
@@ -386,10 +485,17 @@ class MLTrainerService:
                     "xgboost": f"{xgb_mae:.1f} L",
                     "lstm": f"{lstm_metrics['regressor_mae_liters']:.1f} L",
                 },
+                "rmse_liters": {
+                    "random_forest": f"{rf_rmse:.1f} L",
+                    "xgboost": f"{xgb_rmse:.1f} L",
+                    "lstm": f"{lstm_metrics['regressor_rmse_liters']:.1f} L",
+                },
             },
             "classifier_metrics": {
                 "algorithm": active_algorithm,
                 "accuracy": round(xgb_cls_acc, 4),
+                "precision": round(xgb_cls_prec, 4),
+                "recall": round(xgb_cls_rec, 4),
                 "f1_score": round(xgb_cls_f1, 4),
                 "urgency_accuracy": round(xgb_urg_acc, 4),
             },
@@ -397,13 +503,77 @@ class MLTrainerService:
                 "algorithm": active_algorithm,
                 "r2_score": round(xgb_r2, 4),
                 "mae_liters": round(xgb_mae, 1),
+                "rmse_liters": round(xgb_rmse, 1),
             },
             "top_features": feature_ranking,
+            "mlflow_tracking": "enabled",
             "status": "Ready & Serving",
         }
 
         with open(METADATA_PATH, "w") as f:
             json.dump(metadata, f, indent=2)
+
+        # Log experiment, parameters, metrics & artifacts to MLflow
+        try:
+            import mlflow
+
+            backend_root = os.path.abspath(os.path.join(os.path.dirname(MODEL_DIR), ".."))
+            mlflow_db = os.path.join(backend_root, "mlflow.db")
+            mlruns_dir = os.path.join(backend_root, "mlruns")
+            os.makedirs(mlruns_dir, exist_ok=True)
+            artifact_uri = "file:///" + mlruns_dir.replace(os.sep, "/")
+
+            mlflow.set_tracking_uri(f"sqlite:///{mlflow_db.replace(os.sep, '/')}")
+            exp_name = "E-Kisaan-Irrigation"
+            existing_exp = mlflow.get_experiment_by_name(exp_name)
+            if existing_exp and ("OneDrive" in (existing_exp.artifact_location or "") or not os.path.exists(mlruns_dir)):
+                exp_name = "E-Kisaan-Irrigation-Local"
+                if not mlflow.get_experiment_by_name(exp_name):
+                    mlflow.create_experiment(exp_name, artifact_location=artifact_uri)
+            elif not existing_exp:
+                mlflow.create_experiment(exp_name, artifact_location=artifact_uri)
+
+            mlflow.set_experiment(exp_name)
+            with mlflow.start_run(run_name=f"tri-model-{metadata['version']}") as run:
+                mlflow.log_params({
+                    "version": metadata["version"],
+                    "evaluation_type": metadata["evaluation_type"],
+                    "total_samples": len(df),
+                    "train_samples": len(X_train),
+                    "test_samples": len(X_test),
+                    "lstm_seq_len": lstm_metrics.get("seq_len", 7),
+                    "champion_model": champion_name,
+                })
+                mlflow.log_metrics({
+                    "rf_accuracy": rf_cls_acc,
+                    "rf_precision": rf_cls_prec,
+                    "rf_recall": rf_cls_rec,
+                    "rf_f1": rf_cls_f1,
+                    "rf_mae": rf_mae,
+                    "rf_rmse": rf_rmse,
+                    "rf_r2": rf_r2,
+                    "xgb_accuracy": xgb_cls_acc,
+                    "xgb_precision": xgb_cls_prec,
+                    "xgb_recall": xgb_cls_rec,
+                    "xgb_f1": xgb_cls_f1,
+                    "xgb_mae": xgb_mae,
+                    "xgb_rmse": xgb_rmse,
+                    "xgb_r2": xgb_r2,
+                    "lstm_accuracy": lstm_metrics["classifier_accuracy"],
+                    "lstm_precision": lstm_metrics["classifier_precision"],
+                    "lstm_recall": lstm_metrics["classifier_recall"],
+                    "lstm_f1": lstm_metrics["classifier_f1"],
+                    "lstm_mae": lstm_metrics["regressor_mae_liters"],
+                    "lstm_rmse": lstm_metrics["regressor_rmse_liters"],
+                    "lstm_r2": lstm_metrics["regressor_r2"],
+                })
+                mlflow.log_artifact(METADATA_PATH)
+                metadata["mlflow_run_id"] = run.info.run_id
+                with open(METADATA_PATH, "w") as f:
+                    json.dump(metadata, f, indent=2)
+        except Exception as mlf_exc:
+            logger.warning(f"MLflow tracking skipped: {mlf_exc}")
+            metadata["mlflow_tracking"] = f"skipped ({mlf_exc})"
 
         cls._classifier_pipeline = active_classifier
         cls._urgency_pipeline = active_urgency
@@ -446,6 +616,10 @@ class MLTrainerService:
             "hour_of_day": int(features.get("hour_of_day", datetime.utcnow().hour)),
             "month": int(features.get("month", datetime.utcnow().month)),
             "moisture_deficit": deficit,
+            "last_irrigation_liters": float(features.get("last_irrigation_liters", 0.0)),
+            "hours_since_last_irrigation": float(features.get("hours_since_last_irrigation", 72.0)),
+            "water_usage_7d_liters": float(features.get("water_usage_7d_liters", 0.0)),
+            "moisture_trend_delta": float(features.get("moisture_trend_delta", 0.0)),
         }
 
         input_df = pd.DataFrame([row])

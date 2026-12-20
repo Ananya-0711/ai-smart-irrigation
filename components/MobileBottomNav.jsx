@@ -7,6 +7,7 @@ import {
   Layers,
   Radio,
   Droplets,
+  LineChart,
   Bell,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
@@ -22,6 +23,7 @@ export default function MobileBottomNav() {
     { href: "/fields", label: t.nav.fields, icon: Layers },
     { href: "/sensors", label: t.nav.sensors, icon: Radio },
     { href: "/irrigation", label: t.nav.irrigation, icon: Droplets },
+    { href: "/history", label: t.nav.history || "History", icon: LineChart },
     {
       href: "/alerts",
       label: t.nav.alerts,
@@ -31,7 +33,10 @@ export default function MobileBottomNav() {
   ];
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/92 backdrop-blur-xl border-t border-emerald-950/10 shadow-[0_-6px_24px_rgba(15,31,23,0.08)] px-2 py-1.5 flex items-center justify-around safe-area-bottom">
+    <nav
+      aria-label="Bottom Navigation Bar"
+      className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-white/95 backdrop-blur-xl border-t border-emerald-950/10 shadow-[0_-6px_24px_rgba(15,31,23,0.08)] px-2 py-1.5 flex items-center justify-around safe-area-bottom transition-all duration-300"
+    >
       {items.map((item) => {
         const isActive = pathname === item.href;
         const Icon = item.icon;
@@ -39,7 +44,7 @@ export default function MobileBottomNav() {
           <Link
             key={item.href}
             href={item.href}
-            className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-2xl transition-all duration-150 relative min-w-[58px] min-h-[48px] ${
+            className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-2xl transition-all duration-150 relative min-w-[54px] min-h-[46px] ${
               isActive
                 ? "bg-emerald-50 text-emerald-800 font-bold"
                 : "text-slate-500 hover:text-slate-800"
@@ -57,7 +62,7 @@ export default function MobileBottomNav() {
                 </span>
               )}
             </div>
-            <span className="text-[10px] mt-0.5 truncate max-w-[64px] text-center">
+            <span className="text-[10px] mt-0.5 truncate max-w-[72px] text-center">
               {item.label}
             </span>
             {isActive && (
@@ -69,4 +74,3 @@ export default function MobileBottomNav() {
     </nav>
   );
 }
-

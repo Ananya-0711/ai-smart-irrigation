@@ -1,62 +1,70 @@
-import time
-import random
-import secrets
 import logging
+import threading
+import time
+from collections import defaultdict
 from datetime import datetime, timedelta
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Header, status
+from typing import Dict, List, Optional, Tuple
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
+
 from app.database import get_db
-from app.models.models import Farmer, Farm, Field, OTPRecord, AuthSession
-from app.services.sms_service import send_sms_otp
+from app.models.models import AuthSession, Farm, Farmer, Field
 from app.schemas.schemas import (
+    AuthTokenResponse,
     FarmerCreate,
     FarmerLogin,
     FarmerResponse,
-    AuthTokenResponse,
-    SendOtpRequest,
-    SendOtpResponse,
-    VerifyOtpRequest,
-    VerifyOtpResponse,
+)
+from app.services.password_service import (
+    create_access_jwt,
+    decode_access_jwt,
+    hash_password,
+    validate_password,
+    verify_password,
 )
 
 logger = logging.getLogger("ekisaan.auth")
 router = APIRouter(prefix="/auth", tags=["Farmer Authentication & Profile"])
 
-MASTER_DEMO_OTP = "1234"
+_LOGIN_WINDOW_SECONDS = 300
+_MAX_LOGIN_ATTEMPTS = 10
+_login_attempts: Dict[Tuple[str, str], List[float]] = defaultdict(list)
+_rate_limit_lock = threading.Lock()
 
 
 def clean_phone_number(raw_phone: str) -> str:
-    cleaned = "".join(filter(str.isdigit, str(raw_phone).strip()))
+    cleaned = "".join(filter(str.isdigit, str(raw_phone or "").strip()))
     if len(cleaned) == 12 and cleaned.startswith("91"):
         cleaned = cleaned[2:]
     return cleaned
 
 
-def verify_otp_helper(db: Session, phone: str, otp_code: str, purpose: str) -> bool:
-    """Verifies an OTP against stored records or master demo OTP."""
-    if otp_code == MASTER_DEMO_OTP:
-        return True
+def _check_login_rate_limit(client_ip: str, phone: str) -> None:
+    key = (client_ip or "unknown", phone)
+    now = time.monotonic()
+    cutoff = now - _LOGIN_WINDOW_SECONDS
+    with _rate_limit_lock:
+        recent = [ts for ts in _login_attempts[key] if ts >= cutoff]
+        _login_attempts[key] = recent
+        if len(recent) >= _MAX_LOGIN_ATTEMPTS:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many failed sign-in attempts. Please wait a few minutes and try again.",
+            )
 
-    now = datetime.utcnow()
-    record = (
-        db.query(OTPRecord)
-        .filter(
-            OTPRecord.phone == phone,
-            OTPRecord.otp == otp_code,
-            OTPRecord.is_used == False,
-            OTPRecord.expires_at >= now,
-        )
-        .order_by(OTPRecord.created_at.desc())
-        .first()
-    )
 
-    if record:
-        record.is_used = True
-        db.commit()
-        return True
+def _record_login_failure(client_ip: str, phone: str) -> None:
+    key = (client_ip or "unknown", phone)
+    with _rate_limit_lock:
+        _login_attempts[key].append(time.monotonic())
 
-    return False
+
+def _clear_login_failures(client_ip: str, phone: str) -> None:
+    key = (client_ip or "unknown", phone)
+    with _rate_limit_lock:
+        _login_attempts.pop(key, None)
 
 
 def get_current_farmer(
@@ -69,6 +77,14 @@ def get_current_farmer(
         )
 
     token = authorization.split("Bearer ", 1)[1].strip()
+    if "." in token:
+        claims = decode_access_jwt(token)
+        if not claims or not claims.get("sub"):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session has expired or is invalid. Please log in again.",
+            )
+
     session = (
         db.query(AuthSession)
         .filter(
@@ -94,66 +110,6 @@ def get_current_farmer(
     return farmer
 
 
-@router.post("/send-otp", response_model=SendOtpResponse)
-def send_otp(payload: SendOtpRequest, db: Session = Depends(get_db)):
-    clean_phone = clean_phone_number(payload.phone)
-    if len(clean_phone) != 10:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Please provide a valid 10-digit mobile number.",
-        )
-
-    existing_farmer = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
-
-    # Generate a random 4-digit OTP
-    otp_code = f"{random.randint(1000, 9999):04d}"
-    expires_at = datetime.utcnow() + timedelta(minutes=10)
-
-    otp_record = OTPRecord(
-        phone=clean_phone,
-        otp=otp_code,
-        purpose=payload.purpose,
-        expires_at=expires_at,
-        is_used=False,
-    )
-    db.add(otp_record)
-    db.commit()
-
-    # Dispatch via SMS Gateway (Fast2SMS / Twilio / Console Simulation)
-    sms_res = send_sms_otp(clean_phone, otp_code)
-
-    if payload.purpose == "login":
-        if existing_farmer:
-            status_msg = f"OTP sent via SMS to registered mobile +91 {clean_phone}."
-        else:
-            status_msg = f"New mobile detected. Verification OTP sent via SMS to +91 {clean_phone}."
-    else:
-        status_msg = f"OTP sent via SMS to +91 {clean_phone} for registration."
-
-    return SendOtpResponse(
-        success=True,
-        message=status_msg,
-        phone=clean_phone,
-        otp=otp_code,
-        expires_in=600,
-    )
-
-
-@router.post("/verify-otp", response_model=VerifyOtpResponse)
-def verify_otp(payload: VerifyOtpRequest, db: Session = Depends(get_db)):
-    clean_phone = clean_phone_number(payload.phone)
-    if not verify_otp_helper(db, clean_phone, payload.otp.strip(), payload.purpose):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired OTP. Use the code shown on screen or 1234.",
-        )
-
-    return VerifyOtpResponse(
-        success=True,
-        message="OTP verified successfully.",
-    )
-
-
 @router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
 def register_farmer(farmer_in: FarmerCreate, db: Session = Depends(get_db)):
     clean_phone = clean_phone_number(farmer_in.phone)
@@ -163,78 +119,78 @@ def register_farmer(farmer_in: FarmerCreate, db: Session = Depends(get_db)):
             detail="Please provide a valid 10-digit mobile number.",
         )
 
-    # Validate OTP (required to prevent unauthenticated account takeover)
-    if not farmer_in.otp or not verify_otp_helper(db, clean_phone, farmer_in.otp.strip(), "register"):
+    if not farmer_in.name or not farmer_in.name.strip():
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired OTP verification code.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Full name is required.",
+        )
+
+    pw_err = validate_password(farmer_in.password)
+    if pw_err:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=pw_err,
+        )
+
+    existing = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this mobile number already exists. Please sign in instead.",
         )
 
     time_ms = int(time.time() * 1000)
-    existing = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
+    farmer_id = farmer_in.id or f"FARMER_{time_ms}"
+    clean_email = farmer_in.email.strip() if farmer_in.email and farmer_in.email.strip() else None
 
-    if existing:
-        # Update existing profile seamlessly
-        existing.name = farmer_in.name.strip()
-        existing.preferred_language = farmer_in.preferred_language or existing.preferred_language
-        existing.state = farmer_in.state or existing.state
-        existing.district = farmer_in.district.strip() or existing.district
-        existing.village = farmer_in.village.strip() or existing.village
-        if farmer_in.pin_code:
-            existing.pin_code = farmer_in.pin_code.strip()
-        db.commit()
-        db.refresh(existing)
-        db_farmer = existing
-    else:
-        farmer_id = farmer_in.id or f"FARMER_{time_ms}"
-        db_farmer = Farmer(
-            id=farmer_id,
-            name=farmer_in.name.strip(),
-            phone=clean_phone,
-            preferred_language=farmer_in.preferred_language or "kn",
-            state=farmer_in.state or "Karnataka",
-            district=farmer_in.district.strip() or "Dharwad",
-            village=farmer_in.village.strip() or "Hebballi",
-            pin_code=farmer_in.pin_code.strip() if farmer_in.pin_code else "580112",
-        )
-        db.add(db_farmer)
+    db_farmer = Farmer(
+        id=farmer_id,
+        name=farmer_in.name.strip(),
+        phone=clean_phone,
+        email=clean_email,
+        password_hash=hash_password(farmer_in.password),
+        preferred_language=farmer_in.preferred_language or "en",
+        state=farmer_in.state or "Karnataka",
+        district=(farmer_in.district or "Dharwad").strip() or "Dharwad",
+        village=(farmer_in.village or "Hebballi").strip() or "Hebballi",
+        pin_code=(farmer_in.pin_code or "580112").strip() or "580112",
+    )
+    db.add(db_farmer)
 
-        # Automatically create default farm and field
-        farm_id = f"FARM_{time_ms}"
-        new_farm = Farm(
-            id=farm_id,
-            farmer_id=farmer_id,
-            name=f"{farmer_in.name}'s Farm",
-            location=f"{db_farmer.village}, {db_farmer.district}",
-            total_area=4.0,
-            area_unit="acres",
-            water_source="Borewell",
-            irrigation_type="Drip Irrigation",
-        )
-        db.add(new_farm)
+    farm_id = f"FARM_{time_ms}"
+    new_farm = Farm(
+        id=farm_id,
+        farmer_id=farmer_id,
+        name=f"{db_farmer.name}'s Farm",
+        location=f"{db_farmer.village}, {db_farmer.district}",
+        total_area=4.0,
+        area_unit="acres",
+        water_source="Borewell",
+        irrigation_type="Drip Irrigation",
+    )
+    db.add(new_farm)
 
-        field_id = f"FIELD_{time_ms}"
-        new_field = Field(
-            id=field_id,
-            farm_id=farm_id,
-            name="Field 1 - Main Crop",
-            latitude=15.4589,
-            longitude=75.0078,
-            area=2.0,
-            area_unit="acres",
-            soil_type="Black Cotton Soil (Deep Clay)",
-            crop_type="Bt Cotton",
-            variety="Bollgard II",
-            sowing_date=datetime.utcnow().strftime("%Y-%m-%d"),
-            growth_stage="Vegetative Stage",
-            expected_harvest_date=(datetime.utcnow() + timedelta(days=90)).strftime("%Y-%m-%d"),
-        )
-        db.add(new_field)
-        db.commit()
-        db.refresh(db_farmer)
+    field_id = f"FIELD_{time_ms}"
+    new_field = Field(
+        id=field_id,
+        farm_id=farm_id,
+        name="Field 1 - Main Crop",
+        latitude=15.4589,
+        longitude=75.0078,
+        area=2.0,
+        area_unit="acres",
+        soil_type="Black Cotton Soil (Deep Clay)",
+        crop_type="Bt Cotton",
+        variety="Bollgard II",
+        sowing_date=datetime.utcnow().strftime("%Y-%m-%d"),
+        growth_stage="Vegetative Stage",
+        expected_harvest_date=(datetime.utcnow() + timedelta(days=90)).strftime("%Y-%m-%d"),
+    )
+    db.add(new_field)
+    db.commit()
+    db.refresh(db_farmer)
 
-    # Create session token
-    session_token = secrets.token_urlsafe(32)
+    session_token = create_access_jwt(db_farmer.id, expires_days=30)
     session = AuthSession(
         token=session_token,
         farmer_id=db_farmer.id,
@@ -251,7 +207,11 @@ def register_farmer(farmer_in: FarmerCreate, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=AuthTokenResponse)
-def login_farmer(login_in: FarmerLogin, db: Session = Depends(get_db)):
+def login_farmer(
+    login_in: FarmerLogin,
+    request: Request,
+    db: Session = Depends(get_db),
+):
     clean_phone = clean_phone_number(login_in.phone)
     if len(clean_phone) != 10:
         raise HTTPException(
@@ -259,66 +219,20 @@ def login_farmer(login_in: FarmerLogin, db: Session = Depends(get_db)):
             detail="Please provide a valid 10-digit mobile number.",
         )
 
-    # Verify OTP (required to prevent unauthenticated account takeover)
-    if not login_in.otp or not verify_otp_helper(db, clean_phone, login_in.otp.strip(), "login"):
+    client_ip = request.client.host if request.client else "unknown"
+    _check_login_rate_limit(client_ip, clean_phone)
+
+    farmer = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
+    if not farmer or not farmer.password_hash or not verify_password(login_in.password, farmer.password_hash):
+        _record_login_failure(client_ip, clean_phone)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired OTP. Please use the demo code provided or 1234.",
+            detail="Invalid mobile number or password.",
         )
 
-    time_ms = int(time.time() * 1000)
-    farmer = db.query(Farmer).filter(Farmer.phone == clean_phone).first()
+    _clear_login_failures(client_ip, clean_phone)
 
-    # Seamless instant onboarding on login: if not registered, create profile automatically
-    if not farmer:
-        farmer_id = f"FARMER_{time_ms}"
-        farmer = Farmer(
-            id=farmer_id,
-            name=f"Kisan ({clean_phone[-4:]})",
-            phone=clean_phone,
-            preferred_language="kn",
-            state="Karnataka",
-            district="Dharwad",
-            village="Hebballi",
-            pin_code="580112",
-        )
-        db.add(farmer)
-
-        farm_id = f"FARM_{time_ms}"
-        new_farm = Farm(
-            id=farm_id,
-            farmer_id=farmer_id,
-            name="Basaveshwara Farm",
-            location="Hebballi, Dharwad",
-            total_area=3.5,
-            area_unit="acres",
-            water_source="Borewell",
-            irrigation_type="Drip Irrigation",
-        )
-        db.add(new_farm)
-
-        field_id = f"FIELD_{time_ms}"
-        new_field = Field(
-            id=field_id,
-            farm_id=farm_id,
-            name="Block A - Cotton Field",
-            latitude=15.4589,
-            longitude=75.0078,
-            area=2.0,
-            area_unit="acres",
-            soil_type="Black Cotton Soil (Deep Clay)",
-            crop_type="Bt Cotton",
-            variety="Bollgard II",
-            sowing_date=datetime.utcnow().strftime("%Y-%m-%d"),
-            growth_stage="Flowering Stage",
-            expected_harvest_date=(datetime.utcnow() + timedelta(days=90)).strftime("%Y-%m-%d"),
-        )
-        db.add(new_field)
-        db.commit()
-        db.refresh(farmer)
-
-    # Generate session token
-    session_token = secrets.token_urlsafe(32)
+    session_token = create_access_jwt(farmer.id, expires_days=30)
     session = AuthSession(
         token=session_token,
         farmer_id=farmer.id,
@@ -367,3 +281,21 @@ def get_farmer_profile(
     if not farmer:
         raise HTTPException(status_code=404, detail="Farmer not found.")
     return farmer
+
+
+class LanguageUpdateRequest(BaseModel):
+    language: str
+
+
+@router.patch("/language")
+def update_preferred_language(
+    payload: LanguageUpdateRequest,
+    current_farmer: Farmer = Depends(get_current_farmer),
+    db: Session = Depends(get_db),
+):
+    lang = (payload.language or "").strip().lower()
+    if lang not in ("en", "hi", "kn"):
+        raise HTTPException(status_code=400, detail="Unsupported language. Use en, hi, or kn.")
+    current_farmer.preferred_language = lang
+    db.commit()
+    return {"success": True, "preferred_language": lang}

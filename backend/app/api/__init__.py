@@ -8,6 +8,7 @@ from app.api.dashboard import router as dashboard_router
 from app.api.ml import router as ml_router
 from app.api.sarvam import router as sarvam_router
 from app.api.irrigation import router as irrigation_router
+from app.api.alerts import router as alerts_router
 
 __all__ = [
     "auth_router",
@@ -20,4 +21,5 @@ __all__ = [
     "ml_router",
     "sarvam_router",
     "irrigation_router",
+    "alerts_router",
 ]

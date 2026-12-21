@@ -11,6 +11,8 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@neon/config": "^1.18.1",
+    "@neon/env": "^2.1.30",
     "chart.js": "^4.6.2",
     "i18next": "^27.2.10",
     "lucide-react": "^1.16.0",

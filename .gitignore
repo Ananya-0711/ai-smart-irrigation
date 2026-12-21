@@ -78,3 +78,4 @@ mlflow.db
 .env
 .env.*
 !.env.example
+.neon

@@ -470,27 +470,40 @@ class AlertService:
             if 200 <= resp.status_code < 300:
                 return cls._log_delivery(
                     db, farmer_id, field_id, alert_id, "EMAIL", recipient, "SENT",
-                    f"SendGrid accepted email (HTTP {resp.status_code})."
+                    f"SendGrid accepted email for delivery (HTTP {resp.status_code}). Actual inbox delivery depends on verified sender and recipient mail server."
                 )
             sg_err = f"SendGrid HTTP {resp.status_code}: {resp.text[:250]}"
             logger.warning(sg_err)
+            is_render = bool(os.getenv("RENDER", "").strip())
             smtp_host = os.getenv("SMTP_HOST", "").strip()
             smtp_user = (os.getenv("SMTP_USER") or os.getenv("SMTP_USERNAME") or "").strip()
             smtp_password = os.getenv("SMTP_PASSWORD", "").strip()
-            if smtp_host and (smtp_user and smtp_password or smtp_host in ("localhost", "127.0.0.1")):
-                return cls._dispatch_smtp_email(db, farmer_id, field_id, alert_id, recipient, subject, body)
+            if not is_render and smtp_host and (smtp_user and smtp_password or smtp_host in ("localhost", "127.0.0.1")):
+                smtp_log = cls._dispatch_smtp_email(db, farmer_id, field_id, alert_id, recipient, subject, body)
+                if smtp_log.status != "SENT":
+                    smtp_log.detail = f"{sg_err} | SMTP fallback: {smtp_log.detail}"
+                    db.commit()
+                    db.refresh(smtp_log)
+                return smtp_log
             return cls._log_delivery(
                 db, farmer_id, field_id, alert_id, "EMAIL", recipient, "FAILED", sg_err
             )
         except Exception as exc:
-            logger.warning(f"SendGrid email error: {exc}")
+            sg_exc = f"SendGrid error: {exc}"
+            logger.warning(sg_exc)
+            is_render = bool(os.getenv("RENDER", "").strip())
             smtp_host = os.getenv("SMTP_HOST", "").strip()
             smtp_user = (os.getenv("SMTP_USER") or os.getenv("SMTP_USERNAME") or "").strip()
             smtp_password = os.getenv("SMTP_PASSWORD", "").strip()
-            if smtp_host and (smtp_user and smtp_password or smtp_host in ("localhost", "127.0.0.1")):
-                return cls._dispatch_smtp_email(db, farmer_id, field_id, alert_id, recipient, subject, body)
+            if not is_render and smtp_host and (smtp_user and smtp_password or smtp_host in ("localhost", "127.0.0.1")):
+                smtp_log = cls._dispatch_smtp_email(db, farmer_id, field_id, alert_id, recipient, subject, body)
+                if smtp_log.status != "SENT":
+                    smtp_log.detail = f"{sg_exc} | SMTP fallback: {smtp_log.detail}"
+                    db.commit()
+                    db.refresh(smtp_log)
+                return smtp_log
             return cls._log_delivery(
-                db, farmer_id, field_id, alert_id, "EMAIL", recipient, "FAILED", str(exc)
+                db, farmer_id, field_id, alert_id, "EMAIL", recipient, "FAILED", sg_exc
             )
 
     @classmethod

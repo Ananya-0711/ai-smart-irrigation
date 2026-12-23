@@ -22,7 +22,6 @@ from sklearn.metrics import (
     recall_score,
 )
 from xgboost import XGBClassifier, XGBRegressor
-from app.services.lstm_model import LSTMTrainer
 
 logger = logging.getLogger("ekisaan.ml")
 
@@ -368,6 +367,8 @@ class MLTrainerService:
         # 3. TRAIN PYTORCH LSTM NEURAL NETWORK
         # ==========================================
         logger.info("Phase 3: Training PyTorch LSTM Neural Network (seq_len=7)...")
+        from app.services.lstm_model import LSTMTrainer
+
         lstm_metrics = LSTMTrainer.train_and_evaluate(
             preprocessor=preprocessor,
             X_train=X_train,
@@ -438,6 +439,7 @@ class MLTrainerService:
             "total_samples": len(df),
             "train_samples": len(X_train),
             "test_samples": len(X_test),
+            "feature_count": len(ALL_FEATURES),
             "models_trained": ["Random Forest", "XGBoost", "LSTM (PyTorch)"],
             "random_forest": {
                 "algorithm": "RandomForest (n_estimators=100, max_depth=8)",
@@ -589,7 +591,9 @@ class MLTrainerService:
     def get_metadata(cls) -> Dict[str, Any]:
         if cls._metadata is None:
             cls.load_or_train_models()
-        return cls._metadata or {}
+        meta = dict(cls._metadata or {})
+        meta.setdefault("feature_count", len(ALL_FEATURES))
+        return meta
 
     @classmethod
     def predict(cls, features: Dict[str, Any]) -> Dict[str, Any]:
@@ -626,7 +630,13 @@ class MLTrainerService:
 
         # Inference (supports optional model="lstm" selection, plus returns lstm_prediction)
         requested_model = str(features.get("model", "xgboost")).lower()
-        lstm_out = LSTMTrainer.predict_sequence(MODEL_DIR, input_df)
+        try:
+            from app.services.lstm_model import LSTMTrainer
+
+            lstm_out = LSTMTrainer.predict_sequence(MODEL_DIR, input_df)
+        except Exception as exc:
+            logger.debug(f"LSTM sequence prediction skipped: {exc}")
+            lstm_out = None
 
         if requested_model == "lstm" and lstm_out is not None:
             irr_pred = lstm_out["irrigation_required"]

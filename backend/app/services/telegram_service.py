@@ -296,6 +296,9 @@ class TelegramService:
             url = f"{cls.BASE_API}/bot{token}/getUpdates"
             resp = requests.get(url, params=params, timeout=max(8, long_poll_seconds + 5))
             data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+            if resp.status_code == 409:
+                logger.warning("Telegram getUpdates conflict (409): another instance is polling this bot token.")
+                return 0
             if resp.status_code != 200 or not data.get("ok"):
                 return 0
 
@@ -350,6 +353,9 @@ class TelegramService:
 
     @classmethod
     def start_polling(cls) -> None:
+        if os.getenv("DISABLE_TELEGRAM_POLLING", "0").strip().lower() in ("1", "true", "yes"):
+            logger.info("Telegram polling disabled via DISABLE_TELEGRAM_POLLING.")
+            return
         with cls._poll_lock:
             if cls._poll_thread and cls._poll_thread.is_alive():
                 return

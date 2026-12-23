@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 _BACKEND_ENV_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
 load_dotenv(dotenv_path=_BACKEND_ENV_PATH, override=False)
 
-from app.database import engine, Base, SessionLocal
+from app.database import engine, Base, SessionLocal, redact_db_url
 from app.models.models import Farmer, Farm, Field, Sensor, SensorReading
 from app.api import (
     auth_router,
@@ -215,7 +215,7 @@ def ensure_schema():
                 with engine.begin() as conn:
                     conn.execute(text("ALTER TABLE auth_sessions ALTER COLUMN token TYPE VARCHAR(512)"))
     except Exception as exc:
-        logger.warning(f"Schema check notice: {exc}")
+        logger.warning(f"Schema check notice: {redact_db_url(str(exc))}")
 
 
 ensure_schema()

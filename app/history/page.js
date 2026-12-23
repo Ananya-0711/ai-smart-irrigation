@@ -777,7 +777,7 @@ export default function HistoryPage() {
                     {mlModelInfo.total_samples || 880} Samples
                   </span>
                   <span className="text-[10px] text-slate-400 block mt-0.5">
-                    14 input features
+                    {mlModelInfo.feature_count || 18} input features
                   </span>
                 </div>
               </div>

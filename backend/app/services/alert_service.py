@@ -387,12 +387,12 @@ class AlertService:
         try:
             context = ssl.create_default_context()
             if use_ssl:
-                with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=10, context=context) as server:
+                with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=5, context=context) as server:
                     if smtp_user and smtp_password:
                         server.login(smtp_user, smtp_password)
                     server.send_message(msg)
             else:
-                with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
+                with smtplib.SMTP(smtp_host, smtp_port, timeout=5) as server:
                     server.ehlo()
                     if use_tls:
                         server.starttls(context=context)

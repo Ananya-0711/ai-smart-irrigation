@@ -57,6 +57,9 @@ async function fetchWithTimeout(url, options = {}) {
     return res;
   } catch (err) {
     clearTimeout(id);
+    if (err?.name === "AbortError") {
+      throw new Error("Request timed out. The server may be busy or waking up—please try again.");
+    }
     throw err;
   }
 }
@@ -947,6 +950,7 @@ export const ekisaanApi = {
       `${API_BASE_URL}/alerts/test-delivery/${encodeURIComponent(fieldId)}`,
       {
         method: "POST",
+        timeout: 35000,
         ...(overrides ? { body: JSON.stringify(overrides) } : {}),
       }
     );
